@@ -1,4 +1,4 @@
-import { HELD_MEMBERS, type Result } from '../types.js';
+import { HELD_FLAGS, HELD_MEMBERS, type Result } from '../types.js';
 
 /**
  * A bound on a numeric member. Every key present must hold, so
@@ -59,7 +59,9 @@ export function matchesCondition(
  * fire. Gating is per top-level member, which is why only the first segment of
  * each path is checked: `vpn` present but empty is a real answer meaning the
  * flag is false, not a plan gap. The one member read inside an object is the
- * AS's `type`, which Unlimited's answer lacks and `Result` reads as `''`.
+ * AS's `type`, which the free plan's answer lacks and `Result` reads as `''`. A top-level `isVpn` the wire
+ * left out, from a free key past its organization's full answers for the day, `Result` reads as `false`
+ * and is reported like any member the plan lacks.
  *
  * A bogon's answer reports nothing missing: it is synthesized in the widest
  * shape, so every member is present but a user agent's verdict, which the API
@@ -105,6 +107,14 @@ function served(result: Result): Record<string, unknown> {
     const answer = result as unknown as Record<string, unknown>;
     const wire = answer['raw'];
     let view = answer;
+    // A flag the wire left out, `is_vpn` past a free key's full answers for the day, reads `false` in `Result`.
+    if (isRecord(wire)) {
+        const left: string[] = Object.entries(HELD_FLAGS)
+            .filter(([name]) => !(name in wire)).map(([, member]) => member);
+        if (left.length > 0) {
+            view = Object.fromEntries(Object.entries(view).filter(([member]) => !left.includes(member)));
+        }
+    }
     for (const [member, held] of Object.entries(HELD_MEMBERS)) {
         const read = answer[member];
         const sent = isRecord(wire) ? wire[member] : undefined;

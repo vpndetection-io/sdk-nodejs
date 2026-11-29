@@ -162,6 +162,10 @@ const DETAIL_KEYS = [
 ];
 const EXPECT_KEYS = ['ip', 'isBogon', 'present', 'absent', 'emptyPresent', ...DETAIL_KEYS];
 
+// A member the wire may leave out that `Result` keeps at its public type, so it reads this where `absent`
+// names it, and `raw` says the wire left it out.
+const HELD = { is_vpn: false };
+
 test('lookup preserves absent-versus-false across every plan shape', async () => {
     for (const c of data.lookup) {
         assert.deepEqual(Object.keys(c.expect).filter((k) => !EXPECT_KEYS.includes(k)), [], `${c.name}: unread expect keys`);
@@ -176,7 +180,12 @@ test('lookup preserves absent-versus-false across every plan shape', async () =>
             assert.equal(r[camel(k)], v, `${c.name}: ${k} should be ${v}`);
         }
         for (const k of c.expect.absent ?? []) {
-            assert.equal(r[camel(k)], undefined, `${c.name}: ${k} must be ABSENT, not false`);
+            if (Object.hasOwn(HELD, k)) {
+                assert.equal(r[camel(k)], HELD[k], `${c.name}: ${k} is held at its public type`);
+                assert.equal(k in r.raw, false, `${c.name}: ${k} is among the members the wire left out`);
+            } else {
+                assert.equal(r[camel(k)], undefined, `${c.name}: ${k} must be ABSENT, not false`);
+            }
         }
         for (const k of c.expect.emptyPresent ?? []) {
             assert.deepEqual(r[camel(k)], {}, `${c.name}: ${k} must be present and empty`);

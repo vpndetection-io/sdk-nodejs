@@ -63,12 +63,12 @@ for (const c of data.middleware.conditions) {
 }
 
 // `is_bot` is a paid plan's: a condition on it blocks a bot's address and lets any other through, and on
-// Unlimited's answer, which lacks it, it is a plan gap that never matches. A bogon answers it false.
+// the free plan's answer, which lacks it, it is a plan gap that never matches. A bogon answers it false.
 test('an isBot condition blocks a served bot and passes anything else', async () => {
     const bodies = Object.fromEntries(data.lookup.map((c) => [c.name, c.body]));
     const answers = [
-        [bodies['paid-verified-bot'], true, []], [bodies['unlimited-bot'], false, ['isBot']],
-        [bodies['unlimited-anycast-hostname'], false, ['isBot']], [bodies['paid-satellite'], false, []],
+        [bodies['paid-verified-bot'], true, []], [bodies['free-bot'], false, ['isBot']],
+        [bodies['free-anycast-hostname'], false, ['isBot']], [bodies['paid-satellite'], false, []],
     ];
     for (const [served, blocked, missing] of answers) {
         assert.ok(served !== undefined && !isBogon(served.ip), 'a public address from the corpus');
@@ -89,12 +89,12 @@ test('an isBot condition blocks a served bot and passes anything else', async ()
     assert.deepEqual(missingMembers({ isBot: true }, bogon), []);
 });
 
-// The AS's type is a paid plan's, and Unlimited's answer lacks it. `Result` keeps it a string, so it reads
+// The AS's type is a paid plan's, and the free plan's answer lacks it. `Result` keeps it a string, so it reads
 // '' there, and the core must go by what the API sent: '' is no value, so no condition may match it, and one
 // naming the member is reported by its path, from the cache as from the wire.
 test('a condition on the AS type never matches an answer that lacks it, and is reported by its path', async () => {
     const bodies = Object.fromEntries(data.lookup.map((c) => [c.name, c.body]));
-    const keyless = bodies['unlimited-location-asn'];
+    const keyless = bodies['free-location-asn'];
     assert.ok(!('type' in keyless.asn), 'the corpus answer lacks the AS type');
     const conditions = [
         { asn: { type: 'hosting' } }, { asn: { type: ['isp', 'hosting'] } }, { asn: { type: '' } },
@@ -138,6 +138,62 @@ test('a condition on the AS type never matches an answer that lacks it, and is r
         const out = await core.evaluate(req({}, paid.ip));
         assert.equal(out.blocked, blocked, JSON.stringify(want));
         assert.deepEqual(warned, [], JSON.stringify(want));
+    }
+});
+
+// `is_vpn` is absent from a free key's answer past its organization's full answers for the day. `Result` reads
+// it `false`, so the core goes by what the API sent: the term can never match, and is a plan gap, from the
+// cache as from the wire. A paid key past its overage cap still carries it.
+test('a condition on is_vpn never matches an answer that lacks it, and is reported as a plan gap', async () => {
+    const bodies = Object.fromEntries(data.lookup.map((c) => [c.name, c.body]));
+    const basics = bodies['free-key-basics'];
+    assert.ok(!('is_vpn' in basics), 'the corpus answer lacks is_vpn');
+    const conditions = [{ isVpn: true }, { isVpn: [true] }, [{ isVpn: true }, { isTor: true }]];
+    for (const condition of conditions) {
+        const label = JSON.stringify(condition);
+        for (const cache of [false, undefined]) {
+            const client = clientServing(basics, { cache: cache });
+            const result = await client.lookup(basics.ip);
+            assert.equal(result.isVpn, false, label);
+            assert.equal('is_vpn' in result.raw, false, label);
+            const warned = [];
+            const core = createCore({
+                client: client, blockCondition: condition, onWarn: (m) => warned.push(m),
+            }, defaultIpSelector);
+            // Twice, so the second is a cached answer where the client caches.
+            for (const round of [1, 2]) {
+                const out = await core.evaluate(req({}, basics.ip));
+                assert.equal(out.blocked, false, `${label} round ${round}`);
+                assert.equal(out.result.isVpn, false, `${label} round ${round}`);
+            }
+            assert.deepEqual(missingMembers(condition, result), ['isVpn'], label);
+            assert.equal(matchesCondition(condition, result), false, label);
+            assert.equal(warned.length, 1, `${label}: ${warned.join('; ')}`);
+            assert.match(warned[0], /blockCondition names isVpn,/, label);
+        }
+    }
+    const strict = createCore({
+        client: clientServing(basics), blockCondition: { isVpn: true }, onMissingField: 'throw',
+    }, defaultIpSelector);
+    await assert.rejects(() => strict.evaluate(req({}, basics.ip)), /blockCondition names isVpn,/);
+
+    // Another term still blocks the same answer: only the is_vpn term is a gap.
+    const other = createCore({
+        client: clientServing(basics), blockCondition: [{ isVpn: true }, { isRelay: false }], onWarn: () => {},
+    }, defaultIpSelector);
+    assert.equal((await other.evaluate(req({}, basics.ip))).blocked, true);
+
+    // An answer that carries is_vpn is judged on it, a paid key's past its overage cap included.
+    for (const name of ['cap-reached-answer', 'free-key-full-answer']) {
+        const served = bodies[name];
+        assert.equal(typeof served.is_vpn, 'boolean', name);
+        const warned = [];
+        const core = createCore({
+            client: clientServing(served), blockCondition: { isVpn: true }, onWarn: (m) => warned.push(m),
+        }, defaultIpSelector);
+        const out = await core.evaluate(req({}, served.ip));
+        assert.equal(out.blocked, served.is_vpn, name);
+        assert.deepEqual(warned, [], name);
     }
 });
 

@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 
 import { VPNDetection } from '../dist/index.js';
@@ -56,7 +57,7 @@ function cutOff() {
 
 // Each call, a body with its member of the wrong type, and one missing a member it needs.
 const CALLS = {
-    lookup: [(c) => c.lookup(IP), `{"ip":"${IP}","is_vpn":"no"}`, `{"ip":"${IP}"}`],
+    lookup: [(c) => c.lookup(IP), `{"ip":"${IP}","is_vpn":"no"}`, `{"is_vpn":false}`],
     myIp: [(c) => c.myIp(), `{"ip":1,"is_vpn":false}`, '{"is_vpn":false}'],
     myEntitlement: [(c) => c.myEntitlement(), '{"org_id":"o","apikey":"x","plan":{},"usage":{}}', '{"org_id":"o"}'],
     list: [(c) => c.database.list(), '{"databases":"x"}', '{"databases":[{}]}'],
@@ -113,8 +114,10 @@ test('a batch chunk it cannot read is retried, and fails every address with the 
 }));
 
 test('one batch entry it cannot read is that address error alone', async () => {
-    for (const entry of [{}, [], 'x', { ip: OTHER }]) {
-        for (const map of ['results', 'errors']) {
+    // A result needs its address, and `{ ip }` alone is read now that `is_vpn` is optional; an error needs its status.
+    const unreadable = { results: [{}, [], 'x', { is_vpn: true }], errors: [{}, [], 'x', { ip: OTHER }] };
+    for (const [map, entries] of Object.entries(unreadable)) {
+        for (const entry of entries) {
             const answer = { results: { [IP]: { ip: IP, is_vpn: true } }, errors: {} };
             answer[map][OTHER] = entry;
             const c = rawClient(body(JSON.stringify(answer)));
@@ -359,6 +362,99 @@ test('an AS without its type is read, and one with a null or non-string type is 
     assert.equal(out.get(OTHER).kind, 'server_error', 'batch null type');
 }));
 
+// `is_vpn` is absent from a free key's answer past its organization's full answers for the day (spec 2026.11.28).
+// It reads, as a lookup, myIp and a batch entry, cached or not, and `Result` keeps its public type: `false`
+// where the API sent none, and `raw` is what it sent. One that is present is read as served; through 5.23.1 an
+// answer without it was no answer.
+test('an answer without is_vpn is read, and one with a null or non-boolean is_vpn is a retried server_error', async (t) => fastBackoff(t, async () => {
+    const basics = { ip: IP, is_relay: false, is_tor: false, trial_expired: true };
+    const calls = [[(c) => c.lookup(IP), 'lookup'], [(c) => c.myIp(), 'myIp']];
+    for (const [call, name] of calls) {
+        const lean = rawClient(body(JSON.stringify(basics)));
+        const result = await call(lean.client);
+        assert.equal(result.isVpn, false, `${name} reads the absent is_vpn as false`);
+        assert.equal('is_vpn' in result.raw, false, `${name}: raw is what was sent`);
+        assert.equal(result.trialExpired, true, name);
+        assert.equal(result.isTor, false, name);
+        assert.equal(lean.calls.length, 1, `${name} is read, not retried`);
+    }
+    // The second lookup is the cached answer, which keeps what the wire left out.
+    const cached = rawClient(body(JSON.stringify(basics)), { cache: undefined });
+    await cached.client.lookup(IP);
+    const again = await cached.client.lookup(IP);
+    assert.equal(cached.calls.length, 1, 'the second lookup is cached');
+    assert.equal(again.isVpn, false);
+    assert.equal('is_vpn' in again.raw, false, 'a cached answer: raw is what was sent');
+    for (const [call, name] of calls) {
+        const full = rawClient(body(JSON.stringify({ ...basics, is_vpn: true })));
+        const served = await call(full.client);
+        assert.equal(served.isVpn, true, name);
+        assert.equal(served.raw.is_vpn, true, name);
+
+        for (const value of [null, 'true', 0, 1, ['true'], {}]) {
+            const c = rawClient(body(JSON.stringify({ ...basics, is_vpn: value })));
+            await assert.rejects(() => call(c.client), (err) => {
+                assert.equal(err.kind, 'server_error', `${name} ${JSON.stringify(value)}: ${err.message}`);
+                assert.equal(err.status, 200, `${name} ${JSON.stringify(value)}`);
+                return true;
+            });
+            assert.equal(c.calls.length, 3, `${name} ${JSON.stringify(value)} is retried`);
+        }
+    }
+    const answer = {
+        results: {
+            [IP]: basics, [OTHER]: { ...basics, ip: OTHER, is_vpn: true },
+            '8.8.4.4': { ...basics, ip: '8.8.4.4', is_vpn: null },
+        },
+        errors: {},
+    };
+    const out = await rawClient(body(JSON.stringify(answer))).client.lookupBatch([IP, OTHER, '8.8.4.4']);
+    assert.equal(out.get(IP).isVpn, false, 'batch reads the absent is_vpn as false');
+    assert.equal('is_vpn' in out.get(IP).raw, false, 'batch: raw is what was sent');
+    assert.equal(out.get(OTHER).isVpn, true, 'batch entry that carries it');
+    assert.equal(out.get('8.8.4.4').kind, 'server_error', 'batch null is_vpn');
+    assert.equal(out.get('8.8.4.4').status, 200, 'batch null is_vpn');
+}));
+
+// A 429 without Retry-After is a lookup with no key past its address's daily allowance: a spent allowance,
+// sent once, never retried, and the API's message reaches the caller as quota_exceeded. Counted at a local
+// origin, for an address lookup and a batch's whole call alike.
+test('a 429 without Retry-After is sent once and read as quota_exceeded, for a lookup and a batch', async () => {
+    const message = 'lookups without an API key are used up for today; a free key answers on: https://app.vpndetection.io/auth/signup';
+    const seen = [];
+    const server = createServer((req, res) => {
+        seen.push(`${req.method} ${req.url}`);
+        req.resume();
+        res.writeHead(429, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: message }));
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+        const baseUrl = `http://127.0.0.1:${server.address().port}`;
+        const client = new VPNDetection({ baseUrl: baseUrl, cache: false, retries: 2 });
+        await assert.rejects(() => client.lookup(OTHER), (err) => {
+            assert.equal(err.kind, 'quota_exceeded');
+            assert.equal(err.retryable, false);
+            assert.equal(err.status, 429);
+            assert.equal(err.message, message);
+            return true;
+        });
+        assert.deepEqual(seen, [`GET /${OTHER}`], 'the lookup is sent once');
+        seen.length = 0;
+
+        const keyed = new VPNDetection({ baseUrl: baseUrl, apiKey: 'k', cache: false, retries: 2 });
+        const out = await keyed.lookupBatch([IP, OTHER]);
+        for (const ip of [IP, OTHER]) {
+            assert.equal(out.get(ip).kind, 'quota_exceeded', ip);
+            assert.equal(out.get(ip).message, message, ip);
+        }
+        assert.deepEqual(seen, ['POST /batch'], 'the batch is sent once');
+    } finally {
+        server.close();
+        server.closeAllConnections();
+    }
+});
+
 // `checksums` hands back the digests alone, so through 5.10.0 nothing read `id` or
 // `format`, and an answer without either, or with one null or of another type, came back.
 test('a checksum answer without its id or format is a retried server_error', async (t) => fastBackoff(t, async () => {
@@ -501,6 +597,9 @@ test('each checked member list is every required member of its generated type', 
             .filter((m) => !/\| null;$/.test(m[2])).map((m) => m[1]).sort();
     };
     assert.deepEqual([...shapes.LOOKUP_MEMBERS].sort(), required('LookupResponse'));
+    // `is_vpn` is optional in the spec, and still never null where it is sent.
+    assert.deepEqual([...shapes.LOOKUP_NOT_NULL], ['is_vpn']);
+    assert.ok(!required('LookupResponse').includes('is_vpn'));
     assert.deepEqual([...shapes.BATCH_MEMBERS].sort(), required('BatchLookupResponse'));
     assert.deepEqual([...shapes.BATCH_ERROR_MEMBERS].sort(), required('BatchLookupError'));
     assert.deepEqual([...shapes.ENTITLEMENT_MEMBERS].sort(), required('Entitlement'));
