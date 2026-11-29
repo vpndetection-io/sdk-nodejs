@@ -44,6 +44,9 @@ export const MEMBERS = {
 export const READS_NETWORK_MEMBERS = needsVersion('5.17.0', 'the network and service members') === false;
 // An answer without the AS's type is read from 5.23.0; before it, one is refused as unreadable.
 export const READS_ABSENT_AS_TYPE = needsVersion('5.23.0', 'an answer without the AS type') === false;
+// An answer without `is_vpn`, a free key's past its organization's full answers for the day, is read from
+// 5.24.0; before it, one is refused as unreadable.
+export const READS_ABSENT_IS_VPN = needsVersion('5.24.0', 'an answer without is_vpn') === false;
 const WEB_KEYS = [
     'port', 'tls_ok', 'session_ok', 'status_code', 'server', 'location', 'title', 'cert_subject_cn',
     'cert_subject_o', 'cert_issuer_dn', 'cert_browser_trusted', 'tls_version', 'first_seen', 'last_seen',
@@ -71,7 +74,7 @@ if (READS_NETWORK_MEMBERS) {
 }
 
 // is_bot and bot, read by the client from 5.18.0. A populated bot carries its ten
-// documented keys; both are a paid plan's, so Unlimited's answer may lack either.
+// documented keys; both are a paid plan's, so the free plan's answer may lack either.
 if (needsVersion('5.18.0', 'is_bot and bot') === false) {
     MEMBERS.bot = {
         required: [
@@ -207,7 +210,10 @@ export function assertServedByTier(fixture) {
 // Holds on every plan: presence is the plan, the value is the answer.
 export function assertShape(r) {
     assert.equal(typeof r.ip, 'string');
-    assert.equal(typeof r.isVpn, 'boolean', 'is_vpn is on every plan');
+    assert.equal(typeof r.isVpn, 'boolean', 'isVpn is a boolean on every answer');
+    if (READS_ABSENT_IS_VPN) {
+        assertIsVpn(r);
+    }
 
     for (const name of Object.keys(MEMBERS)) {
         const flag = flagProp(name);
@@ -230,7 +236,19 @@ export function assertShape(r) {
     }
 }
 
-// The AS's type is a paid plan's: the API serves it on Unlimited until it stops, so an answer may or may
+// `is_vpn` is on every answer but a free key's past its organization's full answers for the day, which says
+// so with `trial_expired`. It is a boolean either way: `isVpn` reads `false` where the API sent none.
+function assertIsVpn(r) {
+    const sent = r.raw.is_vpn;
+    if (r.raw.trial_expired === true) {
+        assert.equal(sent, undefined, 'a free key past its full answers for the day is served no is_vpn');
+    } else {
+        assert.equal(typeof sent, 'boolean', 'is_vpn is served unless trial_expired is true');
+    }
+    assert.equal(r.isVpn, sent ?? false, 'isVpn reads as served, and false where the API sent none');
+}
+
+// The AS's type is a paid plan's: the API serves it on the free plan until it stops, so an answer may or may
 // not carry it. It is a string either way from 5.23.0, which reads the one that did not as ''.
 function assertAsType(r) {
     const sent = r.raw.asn.type;
