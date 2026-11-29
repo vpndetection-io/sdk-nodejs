@@ -81,9 +81,10 @@ export interface DownloadOptions {
 
 export interface Options {
     /**
-     * Your API key. Without one a lookup is on Unlimited, the free plan: `ip`,
-     * `is_vpn`, the Tor and relay members, `is_anycast`, `hostname`, `location`
-     * and `asn`, with no daily or monthly cap. A batch needs a key on a paid plan.
+     * Your API key. Without one a lookup is on the free plan, which answers each address's first
+     * lookups of the day without a key: `ip`, `is_vpn`, the Tor and relay members, `is_anycast`,
+     * `hostname`, `location` and `asn`. A free API key answers your organization's first lookups each
+     * day with every field, and the basics with no cap. A batch needs a key on a paid plan.
      */
     apiKey?: string;
     baseUrl?: string;
@@ -119,7 +120,7 @@ export interface CallOptions {
 export interface LookupOptions extends CallOptions {
     /**
      * The `User-Agent` of the client that came from this address. With every field, on a paid
-     * plan or the trial, the answer's `userAgent` then names the agent it claims to be and whether
+     * plan or a free key's full answers, the answer's `userAgent` then names the agent it claims to be and whether
      * this address bears that out. The empty string sends none, and a longer one than the API's
      * 1024 characters is sent whole for the API to cut.
      */
@@ -289,7 +290,7 @@ export class VPNDetection {
      *
      * Usage counts against the ALLOWANCE WINDOW - on a paid plan the
      * anniversary of the subscription, not the calendar month and not the
-     * billing period, and on the free plan the trial - and it is the same
+     * billing period, and on the free plan the day's full answers - and it is the same
      * number a lookup is gated on. It can lag by a few seconds, because
      * requests are counted in memory and flushed in aggregate.
      *
@@ -822,8 +823,8 @@ function refuseTimeout(method: string, options: DownloadOptions): void {
 
 /**
  * A cache size or TTL refused where it is set, `null` reading as unset. lru-cache
- * reads a zero or NaN TTL as none, which would keep every answer for good, a spent
- * trial's included, and a zero size as no bound; anything else not whole it throws
+ * reads a zero or NaN TTL as none, which would keep every answer for good, a free key's
+ * basics included, and a zero size as no bound; anything else not whole it throws
  * a bare TypeError for.
  */
 function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefined): number | undefined {
@@ -836,8 +837,8 @@ function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefine
     return value;
 }
 
-// A reduced answer, a spent trial's or a reached cap's, can change as soon as the
-// organization's trial, plan or cap does, so it stays a minute at most rather than
+// A reduced answer, a free key's basics or a reached cap's, can change as soon as the
+// organization's day, plan or cap does, so it stays a minute at most rather than
 // the TTL. It is still cached, or a busy process would send every repeat of an
 // address to the API.
 function lifeMs(result: Result, ttlMs: number): number {

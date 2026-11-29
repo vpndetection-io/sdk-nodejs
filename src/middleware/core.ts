@@ -112,14 +112,15 @@ export interface MiddlewareOptions<Req> {
      * `not_bot`. One address is looked up with at most {@link MAX_AGENTS_PER_ADDRESS} crawler
      * agents an hour: past those, the lookup sends none, and the request passes as a crawler only
      * where the answer's `bot.verified` is true. Off, no agent is sent, so the cache keeps one entry
-     * per address. A verdict needs every field (a paid plan or the trial): a served answer without
+     * per address. A verdict needs every field (a paid plan or a free key's full answers): a served answer without
      * one is reported once under `onMissingField`.
      */
     allowBots?: boolean;
     /**
      * What to do when the condition names a member your plan does not serve, or when `allowBots`
      * sent an agent and the answer carries no verdict. Default `warn`. Without a key that includes
-     * `isBot` and `asn.type`, which are a paid plan's: such a term never matches.
+     * `isBot` and `asn.type`, which are a paid plan's, and `isVpn` on a free key's answer past its organization's
+     * full answers for the day: such a term never matches.
      */
     onMissingField?: MissingFieldAction;
     /** Skip classification for this request entirely. */
@@ -222,7 +223,7 @@ export function createCore<Req>(
             if (agent !== undefined && !result.isBogon && result.userAgent === undefined) {
                 report(options.onMissingField ?? 'warn', warn, 'allowBots sent the request\'s User-Agent, but '
                     + 'the answer carries no userAgent verdict, so no crawler is let through: a verdict needs '
-                    + 'every field, on a paid plan or the trial.');
+                    + 'every field, on a paid plan or a free key\'s full answers.');
             }
             const verified = claim !== undefined && (claim.agent === undefined
                 ? result.bot?.verified === true

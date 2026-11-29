@@ -17,7 +17,7 @@ Requires Node.js 22 or newer. TypeScript types are included.
 
 ## Usage
 
-**No API key needed to start.** Unlimited, the free plan, answers `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status, with no daily or monthly cap, with a key or without one.
+**Lookups need no API key to try:** the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status.
 
 ```js
 import { VPNDetection } from 'vpndetection';
@@ -52,7 +52,7 @@ console.log(result.ip);   // the address we saw this call come from
 
 ### The visitor's user agent
 
-Pass the `User-Agent` of the request you are deciding on, and on a paid plan or the trial the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
+Pass the `User-Agent` of the request you are deciding on, and on a paid plan or a free key's full answers the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
 
 ```js
 const result = await client.lookup('66.249.66.1', { userAgent: req.headers['user-agent'] });
@@ -64,7 +64,7 @@ await client.myIp({ userAgent: 'my-app/1.0' });
 await client.lookupBatch(['66.249.66.1', '45.83.91.1'], { userAgents: { '66.249.66.1': 'Googlebot/2.1' } });
 ```
 
-The empty string sends none, and `userAgent` is absent on an answer to a lookup that sent none, on Unlimited and on a private address, which is answered locally. A batch's `userAgents` is keyed by each address as you list it. The cache keeps an address's answer apart for each agent, so the same address with another agent is another request.
+The empty string sends none, and `userAgent` is absent on an answer to a lookup that sent none, on the free plan's basics and on a private address, which is answered locally. A batch's `userAgents` is keyed by each address as you list it. The cache keeps an address's answer apart for each agent, so the same address with another agent is another request.
 
 ### Your plan and usage
 
@@ -76,7 +76,7 @@ console.log(ent.usage.requests);    // 580
 console.log(ent.usage.window_end);  // when the allowance resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the trial on the free plan; it is the same number a lookup is gated on. `hard_limit` is null on an uncapped plan, which is not the same as zero.
+Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against your organization's full answers for the UTC day on the free plan; it is the same number a lookup is gated on. `hard_limit` is null on an uncapped plan, which is not the same as zero.
 
 Show `plan.name` and compare against `plan.key`: a plan's name can change, and its key never does. A value the API adds later to a plan's `tier`, a database's `standing` or `license_type`, a format or a download's `outcome` comes back as the string it served, so check for the values you know rather than assuming the list is complete.
 
@@ -125,7 +125,7 @@ const client = new VPNDetection({ cache: { max: 50_000, ttlMs: 6 * 60 * 60 * 100
 const clientNoCache = new VPNDetection({ cache: false });
 ```
 
-An answer with `trialExpired` or `capReached` true is cached for a minute at most, so a change to your trial, plan or cap reaches you within a minute.
+An answer with `trialExpired` or `capReached` true is cached for a minute at most, so a change to your plan, your cap or your day's full answers reaches you within a minute.
 
 ### Private and reserved addresses
 
@@ -275,12 +275,15 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-Unlimited leaves out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag it answers only Tor's and relay's; a free-plan key's answer carries `trialExpired`, true once its trial is spent, and a paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has Unlimited's. A field your key does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
+The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. A free key's answer carries `trialExpired`: false while your organization's lookups of the UTC day answer every field, true once those are used up and the answer has the basics. A paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has the basics and `isVpn`. A field your key does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
+
+`isVpn` is absent from a free key's answer past your organization's full answers for the day, when `trialExpired` is true. It stays a `boolean` in the types, so it reads `false` there, and a `false` then means "not in this answer", never "not a VPN": `result.raw` has `is_vpn` only when the API sent it, and a middleware `blockCondition` on `isVpn` reports that answer as missing it instead of reading it as false.
 
 ```js
 result.isHosting ?? false        // when you only want the flag
-result.isHosting === undefined   // on Unlimited: not in your plan
-result.trialExpired === true     // a free-plan key's trial is spent
+result.isHosting === undefined   // on the free plan's basics: not in your plan
+result.trialExpired === true     // a free key's answer is past your organization's full answers for the day
+'is_vpn' in result.raw           // false there: result.isVpn reads false, and means "not in this answer"
 result.capReached === true       // a paid key past its overage cap
 ```
 
