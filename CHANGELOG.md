@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.0.0 - 2026-11-29
+
+### Breaking changes
+
+- A capped answer raises quota_exceeded, with the basics as its result ([`360e9d7`](https://github.com/vpndetection-io/sdk-nodejs/commit/360e9d7d1d6bcde6d5101419dd03c44fa5a62c35))
+- Drop trialExpired and vpn.method; isVpn and asn.type are absent, not false or empty ([`90911f7`](https://github.com/vpndetection-io/sdk-nodejs/commit/90911f7e59d33622d4c2277cf4af3ae0aebaa2d1))
+
+### Fixes
+
+- README and integration: catch quota_exceeded, and a capped answer's basics ([`3ad14cd`](https://github.com/vpndetection-io/sdk-nodejs/commit/3ad14cd66e9b4bdc29dbc0df5798ecd782b021c6))
+
 ## 5.24.0 - 2026-11-29
 
 ### Features
