@@ -1,4 +1,4 @@
-import { HELD_FLAGS, HELD_MEMBERS, type Result } from '../types.js';
+import { HELD_MEMBERS, type Result } from '../types.js';
 
 /**
  * A bound on a numeric member. Every key present must hold, so
@@ -46,22 +46,20 @@ export function matchesCondition(
     condition: BlockCondition | BlockCondition[], result: Result,
 ): boolean {
     const any = Array.isArray(condition) ? condition : [condition];
-    const answer = served(result);
+    const answer = result as unknown as Record<string, unknown>;
     return any.some((one) => matchesObject(one as Record<string, unknown>, answer));
 }
 
 /**
  * The members a condition names that this answer did not carry: a top-level member, or a paid one inside
- * an object every plan gets that `Result` reads as empty, by its path (`asn.type`).
+ * an object every plan gets, by its path (`asn.type`).
  *
  * A field your plan does not include is absent rather than false, so a
  * condition naming one can never match and the block would silently never
  * fire. Gating is per top-level member, which is why only the first segment of
  * each path is checked: `vpn` present but empty is a real answer meaning the
  * flag is false, not a plan gap. The one member read inside an object is the
- * AS's `type`, which the free plan's answer lacks and `Result` reads as `''`. A top-level `isVpn` the wire
- * left out, from a free key past its organization's full answers for the day, `Result` reads as `false`
- * and is reported like any member the plan lacks.
+ * AS's `type`, which the free plan's answer lacks.
  *
  * A bogon's answer reports nothing missing: it is synthesized in the widest
  * shape, so every member is present but a user agent's verdict, which the API
@@ -76,7 +74,7 @@ export function missingMembers(
         return [];
     }
     const any = Array.isArray(condition) ? condition : [condition];
-    const answer = served(result);
+    const answer = result as unknown as Record<string, unknown>;
     const missing = new Set<string>();
     for (const one of any) {
         for (const [member, want] of Object.entries(one as Record<string, unknown>)) {
@@ -98,38 +96,6 @@ export function missingMembers(
         }
     }
     return [...missing];
-}
-
-// The answer as the API served it: a member `Result` reads as empty, though the wire left it out, is
-// absent here, so it neither matches nor reads as a value. `raw` is what the API sent, and it travels
-// with the answer through the cache.
-function served(result: Result): Record<string, unknown> {
-    const answer = result as unknown as Record<string, unknown>;
-    const wire = answer['raw'];
-    let view = answer;
-    // A flag the wire left out, `is_vpn` past a free key's full answers for the day, reads `false` in `Result`.
-    if (isRecord(wire)) {
-        const left: string[] = Object.entries(HELD_FLAGS)
-            .filter(([name]) => !(name in wire)).map(([, member]) => member);
-        if (left.length > 0) {
-            view = Object.fromEntries(Object.entries(view).filter(([member]) => !left.includes(member)));
-        }
-    }
-    for (const [member, held] of Object.entries(HELD_MEMBERS)) {
-        const read = answer[member];
-        const sent = isRecord(wire) ? wire[member] : undefined;
-        if (isRecord(read) && isRecord(sent)) {
-            const left = held.filter((name) => !(name in sent));
-            if (left.length > 0) {
-                const trimmed = { ...read };
-                for (const name of left) {
-                    delete trimmed[name];
-                }
-                view = { ...view, [member]: trimmed };
-            }
-        }
-    }
-    return view;
 }
 
 /**

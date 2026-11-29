@@ -319,8 +319,8 @@ test('an AS without its country or RPKI status is a retried server_error', async
 }));
 
 // The AS's type is a paid plan's, so Unlimited's answer lacks it. It reads, as a lookup, myIp and a batch
-// entry, and `Result` keeps its public type: '' where the API sent none, and `raw` is what it sent. One
-// that is present reads as served; through 5.22.1 an answer without it was no answer.
+// entry, as absent (`undefined`, never ''), as `raw` has it. One that is present reads as served; through
+// 5.22.1 an answer without it was no answer.
 test('an AS without its type is read, and one with a null or non-string type is a retried server_error', async (t) => fastBackoff(t, async () => {
     const asn = {
         asn: 15169, name: 'Google LLC', domain: 'google.com', prefix: '66.249.64.0/20', country: 'US', rpki_status: 'valid',
@@ -329,8 +329,9 @@ test('an AS without its type is read, and one with a null or non-string type is 
     for (const [call, name] of calls) {
         const lean = rawClient(body(JSON.stringify({ ip: IP, is_vpn: false, asn: asn })));
         const result = await call(lean.client);
-        assert.equal(result.asn.type, '', `${name} reads the absent type as the empty string`);
-        assert.deepEqual(result.asn, { ...asn, type: '' }, name);
+        assert.equal(result.asn.type, undefined, `${name} reads the absent type as absent`);
+        assert.equal('type' in result.asn, false, name);
+        assert.deepEqual(result.asn, asn, name);
         assert.deepEqual(result.raw.asn, asn, `${name}: raw is what was sent`);
         assert.equal(lean.calls.length, 1, `${name} is read, not retried`);
 
@@ -357,24 +358,24 @@ test('an AS without its type is read, and one with a null or non-string type is 
         errors: {},
     };
     const out = await rawClient(body(JSON.stringify(answer))).client.lookupBatch([IP, OTHER]);
-    assert.equal(out.get(IP).asn.type, '', 'batch reads the absent type');
+    assert.equal(out.get(IP).asn.type, undefined, 'batch reads the absent type');
     assert.deepEqual(out.get(IP).raw.asn, asn, 'batch: raw is what was sent');
     assert.equal(out.get(OTHER).kind, 'server_error', 'batch null type');
 }));
 
-// `is_vpn` is absent from a free key's answer past its organization's full answers for the day (spec 2026.11.28).
-// It reads, as a lookup, myIp and a batch entry, cached or not, and `Result` keeps its public type: `false`
-// where the API sent none, and `raw` is what it sent. One that is present is read as served; through 5.23.1 an
-// answer without it was no answer.
+// `is_vpn` is absent from an answer with the basics (spec 2026.11.28). It reads, as a lookup, myIp and a
+// batch entry, cached or not, as absent: `undefined`, never `false`, and `raw` is what the API sent. One that
+// is present is read as served; through 5.23.1 an answer without it was no answer. A basics answer is a
+// capped one, which raises with this answer as its result (the capped suite below).
 test('an answer without is_vpn is read, and one with a null or non-boolean is_vpn is a retried server_error', async (t) => fastBackoff(t, async () => {
-    const basics = { ip: IP, is_relay: false, is_tor: false, trial_expired: true };
+    const basics = { ip: IP, is_relay: false, is_tor: false };
     const calls = [[(c) => c.lookup(IP), 'lookup'], [(c) => c.myIp(), 'myIp']];
     for (const [call, name] of calls) {
         const lean = rawClient(body(JSON.stringify(basics)));
         const result = await call(lean.client);
-        assert.equal(result.isVpn, false, `${name} reads the absent is_vpn as false`);
+        assert.equal(result.isVpn, undefined, `${name} reads the absent is_vpn as absent`);
+        assert.equal('isVpn' in result, false, name);
         assert.equal('is_vpn' in result.raw, false, `${name}: raw is what was sent`);
-        assert.equal(result.trialExpired, true, name);
         assert.equal(result.isTor, false, name);
         assert.equal(lean.calls.length, 1, `${name} is read, not retried`);
     }
@@ -383,7 +384,7 @@ test('an answer without is_vpn is read, and one with a null or non-boolean is_vp
     await cached.client.lookup(IP);
     const again = await cached.client.lookup(IP);
     assert.equal(cached.calls.length, 1, 'the second lookup is cached');
-    assert.equal(again.isVpn, false);
+    assert.equal(again.isVpn, undefined);
     assert.equal('is_vpn' in again.raw, false, 'a cached answer: raw is what was sent');
     for (const [call, name] of calls) {
         const full = rawClient(body(JSON.stringify({ ...basics, is_vpn: true })));
@@ -409,7 +410,7 @@ test('an answer without is_vpn is read, and one with a null or non-boolean is_vp
         errors: {},
     };
     const out = await rawClient(body(JSON.stringify(answer))).client.lookupBatch([IP, OTHER, '8.8.4.4']);
-    assert.equal(out.get(IP).isVpn, false, 'batch reads the absent is_vpn as false');
+    assert.equal(out.get(IP).isVpn, undefined, 'batch reads the absent is_vpn as absent');
     assert.equal('is_vpn' in out.get(IP).raw, false, 'batch: raw is what was sent');
     assert.equal(out.get(OTHER).isVpn, true, 'batch entry that carries it');
     assert.equal(out.get('8.8.4.4').kind, 'server_error', 'batch null is_vpn');
@@ -646,8 +647,11 @@ test('each type table covers every member of its generated type', async () => {
         BotDetail: shapes.BOT_DETAIL_TYPES, Company: shapes.COMPANY_TYPES, AbuseContact: shapes.ABUSE_CONTACT_TYPES,
         UserAgentVerdict: shapes.USER_AGENT_TYPES,
     };
+    // The spec still declares `vpn.method` for a client typed against it, deprecated and never returned; this SDK
+    // dropped it from its types and its checks at 6.0.0.
+    const dropped = { VpnDetail: ['method'] };
     for (const [name, table] of Object.entries(tables)) {
-        assert.deepEqual(Object.keys(table).sort(), members(name), name);
+        assert.deepEqual(Object.keys(table).sort(), members(name).filter((m) => !(dropped[name] ?? []).includes(m)), name);
     }
 });
 

@@ -62,11 +62,11 @@ export const LOOKUP_TYPES: Record<string, Kind> = {
     hosting: 'object', relay: 'object', tor: 'object', cdn: 'object', resproxy: 'object', dcproxy: 'object',
     mobproxy: 'object', pubproxy: 'object', carrier: 'object', satellite: 'object', ssh: 'object', smtp: 'object',
     web: 'array', dns_resolver: 'object', bittorrent: 'object', location: 'object', asn: 'object',
-    company: 'object', hostname: 'string', abuse: 'object', trial_expired: 'boolean', cap_reached: 'boolean',
+    company: 'object', hostname: 'string', abuse: 'object', cap_reached: 'boolean',
     is_bot: 'boolean', bot: 'object', user_agent: 'object',
 };
 export const VPN_DETAIL_TYPES: Record<string, Kind> = {
-    provider: 'string', provider_name: 'string', last_seen: 'date', confidence: 'string', method: 'string',
+    provider: 'string', provider_name: 'string', last_seen: 'date', confidence: 'string',
 };
 export const CLASS_DETAIL_TYPES: Record<string, Kind> = {
     provider: 'string', provider_name: 'string', confidence: 'string', last_seen: 'date',
