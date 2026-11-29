@@ -89,9 +89,8 @@ test('an isBot condition blocks a served bot and passes anything else', async ()
     assert.deepEqual(missingMembers({ isBot: true }, bogon), []);
 });
 
-// The AS's type is a paid plan's, and the free plan's answer lacks it. `Result` keeps it a string, so it reads
-// '' there, and the core must go by what the API sent: '' is no value, so no condition may match it, and one
-// naming the member is reported by its path, from the cache as from the wire.
+// The AS's type is a paid plan's, and the free plan's answer lacks it, so it reads absent: no condition may
+// match it, and one naming the member is reported by its path, from the cache as from the wire.
 test('a condition on the AS type never matches an answer that lacks it, and is reported by its path', async () => {
     const bodies = Object.fromEntries(data.lookup.map((c) => [c.name, c.body]));
     const keyless = bodies['free-location-asn'];
@@ -105,7 +104,8 @@ test('a condition on the AS type never matches an answer that lacks it, and is r
         for (const cache of [false, undefined]) {
             const client = clientServing(keyless, { cache: cache });
             const result = await client.lookup(keyless.ip);
-            assert.equal(result.asn.type, '', label);
+            assert.equal(result.asn.type, undefined, label);
+            assert.equal('type' in result.asn, false, label);
             assert.equal('type' in result.raw.asn, false, label);
             const warned = [];
             const core = createCore({
@@ -141,20 +141,21 @@ test('a condition on the AS type never matches an answer that lacks it, and is r
     }
 });
 
-// `is_vpn` is absent from a free key's answer past its organization's full answers for the day. `Result` reads
-// it `false`, so the core goes by what the API sent: the term can never match, and is a plan gap, from the
-// cache as from the wire. A paid key past its overage cap still carries it.
+// An answer without `is_vpn` reads it absent, and the core never matches a term on it: a plan gap, from the
+// cache as from the wire. The API leaves it out of the basics a capped key gets, which raise before they
+// reach the core, so this serves the free location answer without it.
 test('a condition on is_vpn never matches an answer that lacks it, and is reported as a plan gap', async () => {
     const bodies = Object.fromEntries(data.lookup.map((c) => [c.name, c.body]));
-    const basics = bodies['free-key-basics'];
-    assert.ok(!('is_vpn' in basics), 'the corpus answer lacks is_vpn');
+    const { is_vpn: _dropped, ...basics } = bodies['free-location-asn'];
+    assert.ok(!('is_vpn' in basics), 'the answer lacks is_vpn');
     const conditions = [{ isVpn: true }, { isVpn: [true] }, [{ isVpn: true }, { isTor: true }]];
     for (const condition of conditions) {
         const label = JSON.stringify(condition);
         for (const cache of [false, undefined]) {
             const client = clientServing(basics, { cache: cache });
             const result = await client.lookup(basics.ip);
-            assert.equal(result.isVpn, false, label);
+            assert.equal(result.isVpn, undefined, label);
+            assert.equal('isVpn' in result, false, label);
             assert.equal('is_vpn' in result.raw, false, label);
             const warned = [];
             const core = createCore({
@@ -164,7 +165,7 @@ test('a condition on is_vpn never matches an answer that lacks it, and is report
             for (const round of [1, 2]) {
                 const out = await core.evaluate(req({}, basics.ip));
                 assert.equal(out.blocked, false, `${label} round ${round}`);
-                assert.equal(out.result.isVpn, false, `${label} round ${round}`);
+                assert.equal(out.result.isVpn, undefined, `${label} round ${round}`);
             }
             assert.deepEqual(missingMembers(condition, result), ['isVpn'], label);
             assert.equal(matchesCondition(condition, result), false, label);
@@ -183,18 +184,71 @@ test('a condition on is_vpn never matches an answer that lacks it, and is report
     }, defaultIpSelector);
     assert.equal((await other.evaluate(req({}, basics.ip))).blocked, true);
 
-    // An answer that carries is_vpn is judged on it, a paid key's past its overage cap included.
-    for (const name of ['cap-reached-answer', 'free-key-full-answer']) {
-        const served = bodies[name];
-        assert.equal(typeof served.is_vpn, 'boolean', name);
-        const warned = [];
-        const core = createCore({
-            client: clientServing(served), blockCondition: { isVpn: true }, onWarn: (m) => warned.push(m),
-        }, defaultIpSelector);
-        const out = await core.evaluate(req({}, served.ip));
-        assert.equal(out.blocked, served.is_vpn, name);
-        assert.deepEqual(warned, [], name);
+    // An answer that carries is_vpn is judged on it.
+    const served = bodies['free-key-full-answer'];
+    assert.equal(typeof served.is_vpn, 'boolean');
+    const warned = [];
+    const core = createCore({
+        client: clientServing(served), blockCondition: { isVpn: true }, onWarn: (m) => warned.push(m),
+    }, defaultIpSelector);
+    const out = await core.evaluate(req({}, served.ip));
+    assert.equal(out.blocked, served.is_vpn);
+    assert.deepEqual(warned, []);
+});
+
+// A capped lookup is a failed one: nothing attached but the error, no condition evaluated, `failClosed`
+// refuses it, and the error log, naming quota_exceeded, comes at most once a minute per middleware.
+test('a capped lookup fails open with nothing attached, fails closed on request, and logs once a minute', async (t) => {
+    const c = data.middleware.capped;
+    t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+    const capped = (options) => createCore({
+        client: clientServing(c.body, { apiKey: 'key' }), blockCondition: toIdiom(c.condition), ...options,
+    }, defaultIpSelector);
+
+    const logged = [];
+    const warned = [];
+    const open = capped({ onError: (m) => logged.push(m), onWarn: (m) => warned.push(m) });
+    for (let i = 0; i < 5; i++) {
+        const out = await open.evaluate(req({}, c.body.ip));
+        assert.equal(out.blocked, c.expect.failOpen.passes === false, 'fails open');
+        assert.equal(out.result, undefined, 'nothing is attached as an answer');
+        assert.equal(out.error.kind, 'quota_exceeded');
     }
+    assert.equal(logged.length, 1, `five capped requests, one log: ${logged.join('; ')}`);
+    assert.match(logged[0], /quota_exceeded/);
+    assert.deepEqual(warned, [], 'no condition was evaluated, so no plan gap is reported');
+    t.mock.timers.tick(59_000);
+    await open.evaluate(req({}, c.body.ip));
+    assert.equal(logged.length, 1, 'still the same minute');
+    t.mock.timers.tick(2_000);
+    await open.evaluate(req({}, c.body.ip));
+    assert.equal(logged.length, 2, 'a minute later it says so again');
+
+    const closedLog = [];
+    const closed = capped({ failClosed: true, onError: (m) => closedLog.push(m) });
+    const out = await closed.evaluate(req({}, c.body.ip));
+    assert.equal(out.blocked, c.expect.failClosed.passes === false, 'failClosed refuses it');
+    assert.equal(closedLog.length, 1);
+
+    // Each middleware keeps its own minute, and the default sink is console.error.
+    const other = capped({ onError: (m) => logged.push(m) });
+    await other.evaluate(req({}, c.body.ip));
+    assert.equal(logged.length, 3);
+    const seen = [];
+    t.mock.method(console, 'error', (m) => seen.push(m));
+    await capped({}).evaluate(req({}, c.body.ip));
+    assert.equal(seen.length, 1);
+    assert.match(seen[0], /quota_exceeded/);
+
+    // An uncapped request logs nothing.
+    const quiet = [];
+    const full = createCore({
+        client: clientServing({ ip: c.body.ip, is_vpn: false, cap_reached: false }, { apiKey: 'key' }),
+        blockCondition: toIdiom(c.condition), onError: (m) => quiet.push(m),
+    }, defaultIpSelector);
+    const ok = await full.evaluate(req({}, c.body.ip));
+    assert.equal(ok.result.capReached, false);
+    assert.deepEqual(quiet, []);
 });
 
 for (const c of data.middleware.invalidConditions) {

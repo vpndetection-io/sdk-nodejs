@@ -1,4 +1,4 @@
-// A free key's basics or a reached cap's answer can change as soon as the organization's
+// A capped answer, the basics a key past its organization's allowance gets, can change as soon as the organization's
 // day, plan or cap does, so it is cached for a minute at most rather than for the
 // client's TTL.
 
@@ -12,9 +12,8 @@ const MINUTE = 60 * 1000;
 
 const FLAGS = {
     '45.83.91.1': {},
-    '45.83.91.2': { trial_expired: false, cap_reached: false },
-    '45.83.91.3': { trial_expired: true },
-    '45.83.91.4': { cap_reached: true },
+    '45.83.91.2': { cap_reached: false },
+    '45.83.91.3': { cap_reached: true },
 };
 
 // Answers a lookup and a batch with each address's flags, counting requests.
@@ -37,9 +36,7 @@ const CASES = [
     ['45.83.91.1', HOUR, HOUR],
     ['45.83.91.2', HOUR, HOUR],
     ['45.83.91.3', HOUR, MINUTE],
-    ['45.83.91.4', HOUR, MINUTE],
     ['45.83.91.3', 5000, 5000],
-    ['45.83.91.4', 5000, 5000],
     ['45.83.91.1', 5000, 5000],
 ];
 
@@ -48,8 +45,9 @@ for (const how of ['lookup', 'lookupBatch']) {
         for (const [ip, ttlMs, want] of CASES) {
             const client = new VPNDetection({ fetch: api().fetch, cache: { ttlMs: ttlMs } });
 
+            // A capped answer is held all the same, though the call raises with it.
             if (how === 'lookup') {
-                await client.lookup(ip);
+                await client.lookup(ip).catch((err) => assert.equal(err.kind, 'quota_exceeded'));
             } else {
                 await client.lookupBatch([ip, '45.83.91.1']);
             }
@@ -60,14 +58,18 @@ for (const how of ['lookup', 'lookupBatch']) {
     });
 }
 
-test('a reduced answer is still cached, so a repeat sends nothing', async () => {
+test('a capped answer is still cached, so a repeat sends nothing and raises again', async () => {
     const server = api();
     const client = new VPNDetection({ fetch: server.fetch });
 
-    await client.lookup('45.83.91.3');
-    const again = await client.lookup('45.83.91.3');
+    for (const call of [1, 2]) {
+        await assert.rejects(() => client.lookup('45.83.91.3'), (err) => {
+            assert.equal(err.kind, 'quota_exceeded', `call ${call}`);
+            assert.equal(err.result.capReached, true, `call ${call}`);
+            return true;
+        });
+    }
 
-    assert.equal(again.trialExpired, true);
     assert.equal(server.state.requests, 1);
 });
 

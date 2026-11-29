@@ -11,7 +11,7 @@ export type {
 } from './oauth.js';
 export { isBogon } from './bogon.js';
 export {
-    VPNDetectionError, OauthError, OauthAccessDeniedError, OauthExpiredTokenError,
+    VPNDetectionError, CappedAnswerError, OauthError, OauthAccessDeniedError, OauthExpiredTokenError,
 } from './errors.js';
 export type { ErrorKind } from './errors.js';
 export type {

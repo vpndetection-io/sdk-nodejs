@@ -18,7 +18,7 @@ import type {
 
 import { bogonResult, isBogon, unmapped } from './bogon.js';
 import { loadNodeBuiltin } from './builtin.js';
-import { errorFromEntry, errorFromResponse, VPNDetectionError } from './errors.js';
+import { CappedAnswerError, errorFromEntry, errorFromResponse, VPNDetectionError } from './errors.js';
 import { OauthApi } from './oauth.js';
 import {
     isBatch, isBatchError, isChecksumsResponse, isDatabaseList, isDatabaseMetadata, isDownloadList, isEntitlement,
@@ -51,7 +51,7 @@ export interface CacheOptions {
     max?: number;
     /**
      * How long an answer stays fresh, in whole milliseconds from 1. Default 1 hour.
-     * An answer marked `trialExpired` or `capReached` stays a minute at most.
+     * An answer marked `capReached` stays a minute at most, and each call it answers raises again.
      */
     ttlMs?: number;
 }
@@ -221,7 +221,9 @@ export class VPNDetection {
      * `userAgent` sent with it. Calls that miss the cache while a request for
      * their address and agent is in flight, a batch's included, await that
      * request rather than sending their own, and take its answer, sent under the
-     * options of the call that led it. An IPv4-mapped address
+     * options of the call that led it. An answer with `capReached` true, which a key past its organization's
+     * lookups with every field gets, raises `quota_exceeded` carrying it as `result`, fresh or from the cache,
+     * and is never retried. An IPv4-mapped address
      * (`::ffff:8.8.8.8`) is the IPv4 address it carries: judged, sent and cached
      * as that, so the answer names `8.8.8.8`. A bogon's answer carries no
      * `userAgent`.
@@ -236,11 +238,11 @@ export class VPNDetection {
             return bogonResult(addr);
         }
         if (this.cache === null) {
-            return this.serve(addr, agent, options);
+            return unlessCapped(await this.serve(addr, agent, options));
         }
-        return (await this.cache.fetch(cacheKey(addr, agent), {
+        return unlessCapped((await this.cache.fetch(cacheKey(addr, agent), {
             context: () => this.serve(addr, agent, options),
-        }))!;
+        }))!);
     }
 
     private async serve(ip: string, agent: string | undefined, options: CallOptions): Promise<Result> {
@@ -264,18 +266,18 @@ export class VPNDetection {
      * Deliberately NOT cached. The cache is keyed by address, and which
      * address this is IS the question: a machine that moves between networks
      * would otherwise be told where it used to be. `userAgent` is sent as
-     * `lookup` sends it.
+     * `lookup` sends it. With a key, an answer with `capReached` true raises as `lookup`'s does.
      */
     async myIp(options: LookupOptions = {}): Promise<Result> {
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
         const retries = checkRetries(options.retries) ?? this.retries;
         const agent = checkUserAgent(options.userAgent);
-        return withRetry(retries, async () => {
+        return unlessCapped(await withRetry(retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupMyIp({
                 client: this.client, signal: signal, ...agentQuery(agent),
             }));
             return toResult(readable<LookupResponse>(res, isLookup));
-        });
+        }));
     }
 
     /**
@@ -320,7 +322,8 @@ export class VPNDetection {
      * error as its value, so one bad entry cannot lose the rest of the answers:
      * the API reports a per-entry failure with the status the single lookup
      * would have answered, and a chunk that fails as a whole marks every
-     * address in it. A per-call `concurrency` that is not a whole number from 1
+     * address in it. An entry answered with `capReached` true is that entry's `quota_exceeded` error, carrying
+     * the entry's answer as `result`, fresh or from the cache, and the rest of the batch is returned. A per-call `concurrency` that is not a whole number from 1
      * is refused as `bad_request` before anything is sent. An IPv4-mapped address is looked
      * up as the IPv4 address it carries, and its answer keyed as you passed it.
      * The batch endpoint needs a paid plan: without a key every address in a request
@@ -401,8 +404,9 @@ export class VPNDetection {
         ]);
         // Reinstated in input order, under the addresses as passed: chunks
         // settle in completion order, and a caller iterating the map should see
-        // what they passed in.
-        return new Map(asked.map((ip) => [ip, out.get(unmapped(ip))!]));
+        // what they passed in. A capped answer was cached and shared as an answer;
+        // it is an entry's error only here, so a cache hit raises again.
+        return new Map(asked.map((ip) => [ip, cappedAsError(out.get(unmapped(ip))!)]));
     }
 
     // One POST /batch, mapped back onto the addresses it was asked about. A
@@ -837,15 +841,27 @@ function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefine
     return value;
 }
 
-// A reduced answer, a free key's basics or a reached cap's, can change as soon as the
-// organization's day, plan or cap does, so it stays a minute at most rather than
-// the TTL. It is still cached, or a busy process would send every repeat of an
-// address to the API.
+// A capped answer, the basics a key past its organization's allowance gets, can change as soon as
+// the organization's day, plan or cap does, so it stays a minute at most rather than the TTL. It is
+// still cached, or a busy process would send every repeat of an address to the API.
 function lifeMs(result: Result, ttlMs: number): number {
-    if (result.trialExpired === true || result.capReached === true) {
+    if (result.capReached === true) {
         return Math.min(ttlMs, REDUCED_TTL_MS);
     }
     return ttlMs;
 }
 
 const REDUCED_TTL_MS = 60_000;
+
+// A capped answer raises where a lookup returns it, never inside the cache or the retry, so it is held
+// as an answer and raises again on every hit, and is never retried.
+function unlessCapped(result: Result): Result {
+    if (result.capReached === true) {
+        throw new CappedAnswerError(result);
+    }
+    return result;
+}
+
+function cappedAsError(entry: Result | VPNDetectionError): Result | VPNDetectionError {
+    return !(entry instanceof VPNDetectionError) && entry.capReached === true ? new CappedAnswerError(entry) : entry;
+}
