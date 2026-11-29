@@ -20,15 +20,25 @@ Requires Node.js 22 or newer. TypeScript types are included.
 **Lookups need no API key to try:** the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status.
 
 ```js
-import { VPNDetection } from 'vpndetection';
+import { VPNDetection, VPNDetectionError } from 'vpndetection';
 
 const client = new VPNDetection();
 
-const result = await client.lookup('45.83.91.1');
-console.log(result.isVpn);              // true
-console.log(result.location?.country);  // the ISO 3166 country code
-console.log(result.asn?.name);          // who runs the announcing network
+try {
+    const result = await client.lookup('45.83.91.1');
+    console.log(result.isVpn);              // true
+    console.log(result.location?.country);  // the ISO 3166 country code
+    console.log(result.asn?.name);          // who runs the announcing network
+} catch (err) {
+    if (!(err instanceof VPNDetectionError) || err.kind !== 'quota_exceeded') {
+        throw err;
+    }
+    // Your allowance is used. With a key, err.result is the answer with the basics: no isVpn, no asn.type.
+    console.log(err.result?.location?.country);
+}
 ```
+
+A lookup whose key's organization has used its lookups with every field raises `quota_exceeded` instead of returning the basics, so an integration never runs on without the fields it was built on. The error carries the answer as `result`, and catching it is the one way to carry on: no option turns it off. [When your allowance is used](#when-your-allowance-is-used) has the rest.
 
 ### With an API key
 
@@ -125,7 +135,7 @@ const client = new VPNDetection({ cache: { max: 50_000, ttlMs: 6 * 60 * 60 * 100
 const clientNoCache = new VPNDetection({ cache: false });
 ```
 
-An answer with `trialExpired` or `capReached` true is cached for a minute at most, so a change to your plan, your cap or your day's full answers reaches you within a minute.
+An answer with `capReached` true is cached for a minute at most, so a change to your plan, your cap or your day's full answers reaches you within a minute. Each call it answers raises `quota_exceeded` again, so a busy address that is capped costs one request a minute, never one per call.
 
 ### Private and reserved addresses
 
@@ -171,6 +181,26 @@ try {
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`.
 
 Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded.
+
+### When your allowance is used
+
+A key past its organization's allowance is answered with the basics and `cap_reached: true`: a free key's full lookups for the UTC day, or a paid key's quota with overage off or its overage cap. The library raises that as a `CappedAnswerError`, a `VPNDetectionError` of kind `quota_exceeded` with `retryable` false and `status` 200, never retried, whose `result` is the answer typed as a `Result`:
+
+```js
+import { CappedAnswerError } from 'vpndetection';
+
+try {
+    await client.lookup('45.83.91.1');
+} catch (err) {
+    if (err instanceof CappedAnswerError) {
+        err.result.capReached;       // true
+        err.result.location?.country;
+        err.result.isVpn;            // undefined: the basics leave it out, never false
+    }
+}
+```
+
+`lookup`, `myIp` with a key and each address in a `lookupBatch` raise it, from the cache as from the wire: a batch entry's value is that error, as a failing address's is, and the batch returns. A private address and a lookup without a key never raise it (a keyless day spent is a `quota_exceeded` 429 with no `result`). In `vpndetection/middleware` a capped lookup is a failed one: it fails open with nothing attached, `failClosed` refuses it, and it logs at error level, naming `quota_exceeded`, at most once a minute.
 
 ### Timeouts
 
@@ -275,16 +305,15 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. A free key's answer carries `trialExpired`: false while your organization's lookups of the UTC day answer every field, true once those are used up and the answer has the basics. A paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has the basics and `isVpn`. A field your key does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
+The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. Every answer to a key carries `capReached`: false while the answer has every field, true once your organization's allowance is used and the answer has the basics, which raises `quota_exceeded` instead of returning. A field your key does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
 
-`isVpn` is absent from a free key's answer past your organization's full answers for the day, when `trialExpired` is true. It stays a `boolean` in the types, so it reads `false` there, and a `false` then means "not in this answer", never "not a VPN": `result.raw` has `is_vpn` only when the API sent it, and a middleware `blockCondition` on `isVpn` reports that answer as missing it instead of reading it as false.
+`isVpn` and the AS's `type` are absent from the basics too, so they are `undefined` there (`boolean | undefined` and `string | undefined` in the types), never `false` or `''`. `result.raw` has them only when the API sent them, and a middleware `blockCondition` on `isVpn` reports an answer without it as missing it instead of reading it as false.
 
 ```js
 result.isHosting ?? false        // when you only want the flag
 result.isHosting === undefined   // on the free plan's basics: not in your plan
-result.trialExpired === true     // a free key's answer is past your organization's full answers for the day
-'is_vpn' in result.raw           // false there: result.isVpn reads false, and means "not in this answer"
-result.capReached === true       // a paid key past its overage cap
+result.isVpn === undefined       // an answer with the basics: not in this answer
+result.capReached === true       // only on err.result: the answer a capped lookup raised with
 ```
 
 ## Other Libraries

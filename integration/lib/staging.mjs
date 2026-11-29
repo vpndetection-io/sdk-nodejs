@@ -25,7 +25,7 @@ const PROXY_KEYS = [
     'provider', 'provider_name', 'first_seen', 'last_seen', 'hits', 'hits_days_pct', 'providers_num',
 ];
 export const MEMBERS = {
-    vpn: { required: ['provider', 'provider_name', 'last_seen'], optional: ['confidence', 'method'] },
+    vpn: { required: ['provider', 'provider_name', 'last_seen'], optional: ['confidence'] },
     hosting: { required: CLASS_KEYS, optional: [] },
     relay: { required: CLASS_KEYS, optional: [] },
     tor: { required: CLASS_KEYS, optional: [] },
@@ -44,9 +44,12 @@ export const MEMBERS = {
 export const READS_NETWORK_MEMBERS = needsVersion('5.17.0', 'the network and service members') === false;
 // An answer without the AS's type is read from 5.23.0; before it, one is refused as unreadable.
 export const READS_ABSENT_AS_TYPE = needsVersion('5.23.0', 'an answer without the AS type') === false;
-// An answer without `is_vpn`, a free key's past its organization's full answers for the day, is read from
+// An answer without `is_vpn`, the basics a key past its organization's allowance gets, is read from
 // 5.24.0; before it, one is refused as unreadable.
 export const READS_ABSENT_IS_VPN = needsVersion('5.24.0', 'an answer without is_vpn') === false;
+// From 6.0.0 an answer with `cap_reached` true raises `quota_exceeded` with the answer as `result`, and `is_vpn`
+// and `asn.type` read absent where the API sent none, where 5.x returned the answer and read `false` and ''.
+export const RAISES_CAPPED = needsVersion('6.0.0', 'a capped answer raises') === false;
 const WEB_KEYS = [
     'port', 'tls_ok', 'session_ok', 'status_code', 'server', 'location', 'title', 'cert_subject_cn',
     'cert_subject_o', 'cert_issuer_dn', 'cert_browser_trusted', 'tls_version', 'first_seen', 'last_seen',
@@ -188,12 +191,31 @@ export function answerFor(rung) {
 async function lookupOnce(rung) {
     const facts = [];
     const client = clientFor(rung, (fact) => facts.push(fact));
-    const result = await client.lookup(PROBE);
+    let result;
+    let capped = false;
+    try {
+        result = await client.lookup(PROBE);
+    } catch (err) {
+        // A key past its organization's allowance (staging's free key may be past its day) is a raised
+        // quota_exceeded carrying the basics; a 429 spent allowance carries none and is a failure.
+        if (!isCapped(err)) {
+            throw err;
+        }
+        result = err.result;
+        capped = true;
+    }
     return {
         rung: rung,
         result: result,
+        capped: capped,
         carriedKey: facts.some((fact) => fact.carriedKey),
     };
+}
+
+/** Whether an error is a capped answer's: `quota_exceeded`, status 200, with the answer as `result`. */
+export function isCapped(err) {
+    return err instanceof Error && err.kind === 'quota_exceeded' && err.status === 200
+        && err.retryable === false && err.result?.capReached === true && err.result.raw.cap_reached === true;
 }
 
 export function assertServedByTier(fixture) {
@@ -210,7 +232,9 @@ export function assertServedByTier(fixture) {
 // Holds on every plan: presence is the plan, the value is the answer.
 export function assertShape(r) {
     assert.equal(typeof r.ip, 'string');
-    assert.equal(typeof r.isVpn, 'boolean', 'isVpn is a boolean on every answer');
+    if (!RAISES_CAPPED) {
+        assert.equal(typeof r.isVpn, 'boolean', 'isVpn is a boolean on every answer');
+    }
     if (READS_ABSENT_IS_VPN) {
         assertIsVpn(r);
     }
@@ -236,24 +260,24 @@ export function assertShape(r) {
     }
 }
 
-// `is_vpn` is on every answer but a free key's past its organization's full answers for the day, which says
-// so with `trial_expired`. It is a boolean either way: `isVpn` reads `false` where the API sent none.
+// `is_vpn` is on every answer but the basics a capped key gets, which say so with `cap_reached` true. From 6.0.0
+// `isVpn` reads as served, `undefined` where the API sent none; before it, `false`.
 function assertIsVpn(r) {
     const sent = r.raw.is_vpn;
-    if (r.raw.trial_expired === true) {
-        assert.equal(sent, undefined, 'a free key past its full answers for the day is served no is_vpn');
+    if (r.raw.cap_reached === true) {
+        assert.equal(sent, undefined, 'a capped key is served no is_vpn');
     } else {
-        assert.equal(typeof sent, 'boolean', 'is_vpn is served unless trial_expired is true');
+        assert.equal(typeof sent, 'boolean', 'is_vpn is served unless cap_reached is true');
     }
-    assert.equal(r.isVpn, sent ?? false, 'isVpn reads as served, and false where the API sent none');
+    assert.equal(r.isVpn, RAISES_CAPPED ? sent : sent ?? false, 'isVpn reads as served');
 }
 
 // The AS's type is a paid plan's: the API serves it on the free plan until it stops, so an answer may or may
-// not carry it. It is a string either way from 5.23.0, which reads the one that did not as ''.
+// not carry it. From 6.0.0 it reads as served, `undefined` where the API sent none; from 5.23.0, ''.
 function assertAsType(r) {
     const sent = r.raw.asn.type;
     assert.ok(sent === undefined || typeof sent === 'string', 'asn.type is a string when the API sends it');
-    assert.equal(r.asn.type, sent ?? '', 'asn.type reads as served, and as the empty string where the API sent none');
+    assert.equal(r.asn.type, RAISES_CAPPED ? sent : sent ?? '', 'asn.type reads as served');
 }
 
 // A row per port that answered, and an empty list when no web server did.

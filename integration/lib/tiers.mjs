@@ -15,7 +15,7 @@
 // more than no key; every paid plan answers the same fields, so a higher paid
 // tier only keeps what the one under it serves. The free rung's key is on the
 // free plan: its answer has every field on its organization's first lookups of the
-// UTC day, and the basics after (no `is_vpn`, `trial_expired` true), so it promises
+// UTC day, and the basics after (no `is_vpn`, `cap_reached` true, which raises `quota_exceeded`), so it promises
 // nothing and is never the rung a later one is compared against.
 //
 // Field COUNTS are deliberately absent. Pinning "starter answers seven fields"
