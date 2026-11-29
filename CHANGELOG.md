@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 5.24.0 - 2026-11-29
+
+### Features
+
+- Read a free key's answer without is_vpn, past its organization's full answers for the day ([`717198b`](https://github.com/vpndetection-io/sdk-nodejs/commit/717198bf39a968c6770a9682f88911e12846b8a2))
+
+### Fixes
+
+- README and doc comments: the free plan, and what a free key's answers hold ([`c2aed7f`](https://github.com/vpndetection-io/sdk-nodejs/commit/c2aed7f21fa809f11f022118bd487c92e444e5ac))
+
 ## 5.23.1 - 2026-11-28
 
 ### Fixes
