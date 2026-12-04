@@ -44,8 +44,7 @@ export const MEMBERS = {
 export const READS_NETWORK_MEMBERS = needsVersion('5.17.0', 'the network and service members') === false;
 // An answer without the AS's type is read from 5.23.0; before it, one is refused as unreadable.
 export const READS_ABSENT_AS_TYPE = needsVersion('5.23.0', 'an answer without the AS type') === false;
-// An answer without `is_vpn`, the basics a key past its organization's allowance gets, is read from
-// 5.24.0; before it, one is refused as unreadable.
+// An answer without `is_vpn` is read from 5.24.0; before it, one is refused as unreadable.
 export const READS_ABSENT_IS_VPN = needsVersion('5.24.0', 'an answer without is_vpn') === false;
 // From 6.0.0 an answer with `cap_reached` true raises `quota_exceeded` with the answer as `result`, and `is_vpn`
 // and `asn.type` read absent where the API sent none, where 5.x returned the answer and read `false` and ''.
@@ -193,23 +192,35 @@ async function lookupOnce(rung) {
     const client = clientFor(rung, (fact) => facts.push(fact));
     let result;
     let capped = false;
+    let spent = false;
     try {
         result = await client.lookup(PROBE);
     } catch (err) {
-        // A key past its organization's allowance (staging's free key may be past its day) is a raised
-        // quota_exceeded carrying the basics; a 429 spent allowance carries none and is a failure.
-        if (!isCapped(err)) {
+        // A key past its organization's quota (staging's free key may be) is a 429 without Retry-After, raised
+        // as quota_exceeded with no answer until the quota resets: a state of the plan, so there is nothing to
+        // read. Any other failure is one.
+        if (rung.secret !== null && isSpent(err)) {
+            spent = true;
+        } else if (isCapped(err)) {
+            result = err.result;
+            capped = true;
+        } else {
             throw err;
         }
-        result = err.result;
-        capped = true;
     }
     return {
         rung: rung,
         result: result,
         capped: capped,
+        spent: spent,
         carriedKey: facts.some((fact) => fact.carriedKey),
     };
+}
+
+/** Whether an error is a spent quota's: `quota_exceeded`, status 429, never retried, with no answer. */
+export function isSpent(err) {
+    return err instanceof Error && err.kind === 'quota_exceeded' && err.status === 429
+        && err.retryable === false && err.result === undefined;
 }
 
 /** Whether an error is a capped answer's: `quota_exceeded`, status 200, with the answer as `result`. */
@@ -219,13 +230,16 @@ export function isCapped(err) {
 }
 
 export function assertServedByTier(fixture) {
-    assert.equal(fixture.result.ip, PROBE);
-    assert.equal(fixture.result.isBogon, false, 'a served answer is not a local one');
     if (fixture.rung.secret !== null) {
         // Without this the tier is indistinguishable from an unauthenticated
         // one, and every comparison the ladder makes against it is vacuous.
         assert.ok(fixture.carriedKey, 'the key never reached the wire');
     }
+    if (fixture.spent) {
+        return;
+    }
+    assert.equal(fixture.result.ip, PROBE);
+    assert.equal(fixture.result.isBogon, false, 'a served answer is not a local one');
     assertShape(fixture.result);
 }
 
@@ -260,8 +274,8 @@ export function assertShape(r) {
     }
 }
 
-// `is_vpn` is on every answer but the basics a capped key gets, which say so with `cap_reached` true. From 6.0.0
-// `isVpn` reads as served, `undefined` where the API sent none; before it, `false`.
+// `is_vpn` is on every answer; one that said `cap_reached` true would lack it. From 6.0.0 `isVpn` reads as
+// served, `undefined` where the API sent none; before it, `false`.
 function assertIsVpn(r) {
     const sent = r.raw.is_vpn;
     if (r.raw.cap_reached === true) {
@@ -272,8 +286,8 @@ function assertIsVpn(r) {
     assert.equal(r.isVpn, RAISES_CAPPED ? sent : sent ?? false, 'isVpn reads as served');
 }
 
-// The AS's type is a paid plan's: the API serves it on the free plan until it stops, so an answer may or may
-// not carry it. From 6.0.0 it reads as served, `undefined` where the API sent none; from 5.23.0, ''.
+// The AS's type is a paid plan's, so an answer may or may not carry it. From 6.0.0 it reads as served,
+// `undefined` where the API sent none; from 5.23.0, ''.
 function assertAsType(r) {
     const sent = r.raw.asn.type;
     assert.ok(sent === undefined || typeof sent === 'string', 'asn.type is a string when the API sends it');

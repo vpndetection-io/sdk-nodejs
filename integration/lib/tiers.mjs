@@ -14,9 +14,9 @@
 // whichever observable rung sits below it: the first paid tier serves strictly
 // more than no key; every paid plan answers the same fields, so a higher paid
 // tier only keeps what the one under it serves. The free rung's key is on the
-// free plan: its answer has every field on its organization's first lookups of the
-// UTC day, and the basics after (no `is_vpn`, `cap_reached` true, which raises `quota_exceeded`), so it promises
-// nothing and is never the rung a later one is compared against.
+// free plan: it answers the core answer on its organization's quota and a 429 past it, which raises
+// `quota_exceeded` with no answer, so it can have nothing to compare and is never the rung a later one
+// is compared against.
 //
 // Field COUNTS are deliberately absent. Pinning "starter answers seven fields"
 // turns a pricing change into a red SDK build; the relation between the tiers is
