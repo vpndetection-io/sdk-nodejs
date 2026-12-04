@@ -59,7 +59,7 @@ export function matchesCondition(
  * fire. Gating is per top-level member, which is why only the first segment of
  * each path is checked: `vpn` present but empty is a real answer meaning the
  * flag is false, not a plan gap. The one member read inside an object is the
- * AS's `type`, which the free plan's answer lacks.
+ * AS's `type`, which a free key's answer lacks.
  *
  * A bogon's answer reports nothing missing: it is synthesized in the widest
  * shape, so every member is present but a user agent's verdict, which the API

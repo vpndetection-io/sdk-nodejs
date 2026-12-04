@@ -25,14 +25,14 @@ export const HELD_MEMBERS: Readonly<Record<string, readonly string[]>> = { asn: 
 
 /**
  * The AS announcing an address. Every answer carries `country` and `rpki_status`. `type`, the kind of
- * network, is a paid plan's or a free key's full answers': an answer with the basics lacks it, and it is
- * `undefined` here and absent from `raw.asn`, never `''`.
+ * network, is a paid plan's: a free key's answer lacks it, and it is `undefined` here and absent from
+ * `raw.asn`, never `''`.
  */
 export type Asn = Omit<WireAsn, 'country' | 'rpki_status'> & Partial<Pick<WireAsn, 'country' | 'rpki_status'>>;
 
 /**
- * A lookup's answer as it came off the wire. `asn.type` is a paid plan's, so an answer with the basics
- * lacks it, and so does `is_vpn`.
+ * A lookup's answer as it came off the wire. `asn.type` is a paid plan's, so a free key's answer lacks
+ * it, and an answer that ever lacked `is_vpn` would read it `undefined`, never `false`.
  */
 export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'vpn'> & { asn?: Asn; vpn?: VpnDetail };
 
@@ -60,7 +60,7 @@ export const LICENSE_TYPES: readonly NonNullable<Database['license_type']>[] = [
  * could not check", so `undefined` and `false` are genuinely different answers:
  * `undefined` is "not in your plan", `false` is "checked, and no". Use
  * `?? false` when you only care whether the address is flagged. The same holds
- * inside `location` and `asn`, whose paid members are absent on the free plan.
+ * inside `location` and `asn`, whose paid members are absent on a free key.
  *
  * A detail object that is present but empty (`{}`, and `web`'s `[]`) means the
  * flag above it is false. A populated one always carries every one of its keys.
@@ -69,9 +69,9 @@ export interface Result {
     /** The address that was looked up, normalized. */
     ip: string;
     /**
-     * Whether the address is VPN infrastructure. `undefined` in an answer with the basics, which a key
-     * past its organization's allowance gets (`capReached` is true, and the call raises `quota_exceeded`
-     * carrying it): never `false` for "not in this answer".
+     * Whether the address is VPN infrastructure, on every plan. `undefined` in an answer that leaves it
+     * out (a capped one, `capReached` true, which the call raises as `quota_exceeded` carrying it, would):
+     * never `false` for "not in this answer".
      */
     isVpn?: boolean;
     /**
@@ -100,14 +100,14 @@ export interface Result {
     /**
      * Whether an automated client uses the address, such as a search engine's or an AI company's
      * crawler, an uptime monitor, an internet scanner or a webhook sender. `bot` says whose, what it
-     * does and whether its operator vouches for the address. On a paid plan or a free key's full answers,
-     * so it is `undefined` on the free plan's basics.
+     * does and whether its operator vouches for the address. On a paid plan, so it is `undefined` on a
+     * free key's answers.
      */
     isBot?: boolean;
     /**
-     * On every answer to a key, and on no other: `false` while the answer has every field, `true` once
-     * its organization's lookups with every field are used and the answer has the basics. A `true` one
-     * is never returned: the call raises `quota_exceeded` (a `CappedAnswerError`) carrying it as `result`.
+     * On every answer to a key, `false`: a key past its organization's quota, or a paid key's overage cap,
+     * is refused with a 429 rather than answered, and the member stays for the clients that read it. A `true`
+     * answer would raise `quota_exceeded` (a `CappedAnswerError`) and carry it as `result`.
      */
     capReached?: boolean;
 
@@ -141,16 +141,15 @@ export interface Result {
     userAgent?: UserAgentVerdict;
 
     /**
-     * Where the address is, on every answer, with or without a key: every key present, empty
+     * Where the address is, on every answer: every key present, empty
      * strings where it is not known. The region, city, postal code, coordinates and the rest
      * after `flag_unicode` come with a paid plan.
      */
     location?: Location;
     /**
-     * The AS announcing the address, on every answer, with or without a key: `asn` is 0 where none
+     * The AS announcing the address, on every answer: `asn` is 0 where none
      * does. `country` and `rpki_status` are on every plan too. `type`, the kind of network, is a paid
-     * plan's or a free key's full answers': an answer with the basics lacks it, so it is `undefined`
-     * here, never `''`.
+     * plan's: a free key's answer lacks it, so it is `undefined` here, never `''`.
      */
     asn?: Asn;
     /** The organization the address is assigned to. */

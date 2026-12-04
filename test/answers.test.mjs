@@ -417,7 +417,7 @@ test('an answer without is_vpn is read, and one with a null or non-boolean is_vp
     assert.equal(out.get('8.8.4.4').status, 200, 'batch null is_vpn');
 }));
 
-// A 429 without Retry-After is a lookup with no key past its address's daily allowance: a spent allowance,
+// A 429 without Retry-After is a spent quota:
 // sent once, never retried, and the API's message reaches the caller as quota_exceeded. Counted at a local
 // origin, for an address lookup and a batch's whole call alike.
 test('a 429 without Retry-After is sent once and read as quota_exceeded, for a lookup and a batch', async () => {

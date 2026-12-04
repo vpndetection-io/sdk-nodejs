@@ -17,12 +17,12 @@ Requires Node.js 22 or newer. TypeScript types are included.
 
 ## Usage
 
-**Lookups need no API key to try:** the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets ([below](#errors)). The Data plan answers every field ([pricing](https://vpndetection.io/pricing)).
 
 ```js
 import { VPNDetection, VPNDetectionError } from 'vpndetection';
 
-const client = new VPNDetection();
+const client = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY });
 
 try {
     const result = await client.lookup('45.83.91.1');
@@ -33,24 +33,22 @@ try {
     if (!(err instanceof VPNDetectionError) || err.kind !== 'quota_exceeded') {
         throw err;
     }
-    // Your allowance is used. With a key, err.result is the answer with the basics: no isVpn, no asn.type.
-    console.log(err.result?.location?.country);
+    // The organization's quota is spent: it lasts until the quota resets, so do not retry.
+    console.error(err.message);
 }
 ```
 
-A lookup whose key's organization has used its lookups with every field raises `quota_exceeded` instead of returning the basics, so an integration never runs on without the fields it was built on. The error carries the answer as `result`, and catching it is the one way to carry on: no option turns it off. [When your allowance is used](#when-your-allowance-is-used) has the rest.
+Past its quota a key's lookup raises `quota_exceeded` instead of returning an answer, and the library never retries it, since it lasts until the quota resets. Catching it is the way to carry on. [A capped answer raises](#a-capped-answer-raises) covers an answer that ever carries `capReached: true`.
 
-### With an API key
+### On the Data plan
 
-A paid plan answers every field: `is_hosting`, `is_cdn`, the four proxy flags and `is_bot` as well, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), `bot` (whose bot it is and whether its operator vouches for the address), city-level `location`, the AS's `type`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent` for a lookup that sends one. Its quotas differ only in how many lookups they include, and a free account tries every field. Create a key in the [console](https://app.vpndetection.io), then pass it in:
+The Data plan answers every field: `is_hosting`, `is_cdn`, the four proxy flags and `is_bot` as well, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), `bot` (whose bot it is and whether its operator vouches for the address), city-level `location`, the AS's `type`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent` for a lookup that sends one. Paid plans differ by quota alone. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap.
 
 ```js
-const client = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY });
-
 const result = await client.lookup('45.83.91.1');
 console.log(result.isVpn);              // true
-console.log(result.isHosting);          // on a paid plan
-console.log(result.vpn?.provider);      // on a paid plan
+console.log(result.isHosting);          // on the Data plan
+console.log(result.vpn?.provider);      // on the Data plan
 ```
 
 ### Your own address
@@ -62,7 +60,7 @@ console.log(result.ip);   // the address we saw this call come from
 
 ### The visitor's user agent
 
-Pass the `User-Agent` of the request you are deciding on, and on a paid plan or a free key's full answers the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
+Pass the `User-Agent` of the request you are deciding on, and on the Data plan the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
 
 ```js
 const result = await client.lookup('66.249.66.1', { userAgent: req.headers['user-agent'] });
@@ -74,7 +72,7 @@ await client.myIp({ userAgent: 'my-app/1.0' });
 await client.lookupBatch(['66.249.66.1', '45.83.91.1'], { userAgents: { '66.249.66.1': 'Googlebot/2.1' } });
 ```
 
-The empty string sends none, and `userAgent` is absent on an answer to a lookup that sent none, on the free plan's basics and on a private address, which is answered locally. A batch's `userAgents` is keyed by each address as you list it. The cache keeps an address's answer apart for each agent, so the same address with another agent is another request.
+The empty string sends none, and `userAgent` is absent on an answer to a lookup that sent none, on a free key's answers and on a private address, which is answered locally. A batch's `userAgents` is keyed by each address as you list it. The cache keeps an address's answer apart for each agent, so the same address with another agent is another request.
 
 ### Your plan and usage
 
@@ -83,10 +81,10 @@ const ent = await client.myEntitlement();
 console.log(ent.plan.name);         // Data, what to show
 console.log(ent.plan.key);          // data_4, what to compare against
 console.log(ent.usage.requests);    // 580
-console.log(ent.usage.window_end);  // when the allowance resets
+console.log(ent.usage.window_end);  // when the quota resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against your organization's full answers for the UTC day on the free plan; it is the same number a lookup is gated on. `hard_limit` is null on an uncapped plan, which is not the same as zero.
+Usage counts against your organization's quota, from `window_start` to `window_end`: the same number a lookup is gated on. `hard_limit` is where answers stop (on the free plan, the quota); null means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
 
 Show `plan.name` and compare against `plan.key`: a plan's name can change, and its key never does. A value the API adds later to a plan's `tier`, a database's `standing` or `license_type`, a format or a download's `outcome` comes back as the string it served, so check for the values you know rather than assuming the list is complete.
 
@@ -106,7 +104,7 @@ for (const [ip, result] of results) {
 }
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address the API answers with a `429` carries its own `quota_exceeded`, and the rest of the batch is answered. An answer whose `capReached` is true (none is today) is that address's `CappedAnswerError`, with the answer as its `result`.
 
 How many chunks are in flight at once, how many times a failed chunk is retried, and how long each request may take are configurable per call:
 
@@ -119,7 +117,7 @@ const results = await client.lookupBatch(manyIps, { concurrency: 4, retries: 4, 
 Answers are cached by default, so repeat lookups of the same address are free:
 
 ```js
-const client = new VPNDetection();
+const client = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY });
 
 const result = await client.lookup('45.83.91.1');
 console.log(result.isVpn);   // true, API request
@@ -131,11 +129,14 @@ console.log(result2.isVpn);  // true, no API request, result was cached
 You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it. Each is a whole number from 1:
 
 ```js
-const client = new VPNDetection({ cache: { max: 50_000, ttlMs: 6 * 60 * 60 * 1000 } });
-const clientNoCache = new VPNDetection({ cache: false });
+const client = new VPNDetection({
+    apiKey: process.env.VPNDETECTION_API_KEY,
+    cache: { max: 50_000, ttlMs: 6 * 60 * 60 * 1000 },
+});
+const clientNoCache = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY, cache: false });
 ```
 
-An answer with `capReached` true is cached for a minute at most, so a change to your plan, your cap or your day's full answers reaches you within a minute. Each call it answers raises `quota_exceeded` again, so a busy address that is capped costs one request a minute, never one per call.
+An answer whose `capReached` is true (none is today) is cached for a minute at most, and each call it answers raises `quota_exceeded` again, from the cache too, so a busy address costs one request a minute, never one per call.
 
 ### Private and reserved addresses
 
@@ -180,11 +181,11 @@ try {
 
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`.
 
-Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded.
+Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. `rate_limited` carries `Retry-After`: the API faces a burst of traffic, so retrying later works, and the library retries it for you. `quota_exceeded` is a 429 without `Retry-After`: the organization's quota is spent (or a paid key's overage cap is reached), and it lasts until the quota resets, so the library never retries it.
 
-### When your allowance is used
+### A capped answer raises
 
-A key past its organization's allowance is answered with the basics and `cap_reached: true`: a free key's full lookups for the UTC day, or a paid key's quota with overage off or its overage cap. The library raises that as a `CappedAnswerError`, a `VPNDetectionError` of kind `quota_exceeded` with `retryable` false and `status` 200, never retried, whose `result` is the answer typed as a `Result`:
+The API answers a spent quota with a `429`, raised as `quota_exceeded`. An answer whose `capReached` is true (none is today) raises a `CappedAnswerError`, a `VPNDetectionError` of kind `quota_exceeded` with `retryable` false and `status` 200, never retried, whose `result` is the answer typed as a `Result`, so an integration never runs on without the fields it was built on. No option turns it off; catch it to carry on:
 
 ```js
 import { CappedAnswerError } from 'vpndetection';
@@ -195,19 +196,19 @@ try {
     if (err instanceof CappedAnswerError) {
         err.result.capReached;       // true
         err.result.location?.country;
-        err.result.isVpn;            // undefined: the basics leave it out, never false
+        err.result.isVpn;            // undefined where the answer leaves it out, never false
     }
 }
 ```
 
-`lookup`, `myIp` with a key and each address in a `lookupBatch` raise it, from the cache as from the wire: a batch entry's value is that error, as a failing address's is, and the batch returns. A private address and a lookup without a key never raise it (a keyless day spent is a `quota_exceeded` 429 with no `result`). In `vpndetection/middleware` a capped lookup is a failed one: it fails open with nothing attached, `failClosed` refuses it, and it logs at error level, naming `quota_exceeded`, at most once a minute.
+`lookup`, `myIp` and each address in a `lookupBatch` raise it, from the cache as from the wire: a batch entry's value is that error, as a failing address's is, and the batch returns. A `quota_exceeded` 429 is no `CappedAnswerError` and carries no `result`. A private address never raises either. In `vpndetection/middleware` a capped lookup is a failed one: it fails open with nothing attached, `failClosed` refuses it, and it logs at error level, naming `quota_exceeded`, at most once a minute.
 
 ### Timeouts
 
 A request that hasn't finished after 30 seconds is abandoned and surfaces as a retryable `network` error. The limit applies to each attempt, so a call that gets retried can take longer in total. Set it for the client, or for a single lookup:
 
 ```js
-const client = new VPNDetection({ timeoutMs: 10_000 });
+const client = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY, timeoutMs: 10_000 });
 
 const result = await client.lookup('45.83.91.1', { timeoutMs: 2000 });
 ```
@@ -254,7 +255,7 @@ DATABASE_FORMATS.includes(fromTheCommandLine);  // ['csvgz', 'mmdb']
 A program running on the person's own machine can let them sign in with a browser and pick one of their API keys, instead of asking them to paste it:
 
 ```js
-const client = new VPNDetection();
+const client = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY });
 
 const device = await client.oauth.deviceAuthorization('your-client-id', {
     scope: 'account.read apikeys.read apikeys.reveal',
@@ -275,7 +276,7 @@ A denied sign-in rejects with `OauthAccessDeniedError` and a code that ran out w
 An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
 
 ```js
-const client = new VPNDetection();
+const client = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY });
 const redirectUri = 'http://127.0.0.1:8765/callback';
 const pkce = client.oauth.createPkce();
 
@@ -293,7 +294,7 @@ Check that `state` came back as you sent it before you exchange `code`, which wo
 An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `client_id` it gets back as the client ID for `authorizationUrl` and `exchangeAuthorizationCode`:
 
 ```js
-const client = new VPNDetection();
+const client = new VPNDetection({ apiKey: process.env.VPNDETECTION_API_KEY });
 const registration = await client.oauth.register(['http://127.0.0.1:8765/callback'], {
     clientName: 'Your App',
 });
@@ -305,14 +306,14 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. Every answer to a key carries `capReached`: false while the answer has every field, true once your organization's allowance is used and the answer has the basics, which raises `quota_exceeded` instead of returning. A field your key does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
+A free key's answers leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag they carry only Tor's and relay's. Every answer carries `capReached`, `false` today. A field your plan does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
 
-`isVpn` and the AS's `type` are absent from the basics too, so they are `undefined` there (`boolean | undefined` and `string | undefined` in the types), never `false` or `''`. `result.raw` has them only when the API sent them, and a middleware `blockCondition` on `isVpn` reports an answer without it as missing it instead of reading it as false.
+`isVpn` and the AS's `type` are `boolean | undefined` and `string | undefined` in the types, so an answer that leaves one out reads it `undefined`, never `false` or `''`: the AS's `type` on a free key's answers, and `isVpn` on any answer that ever lacked it, such as a capped one. `result.raw` has them only when the API sent them, and a middleware `blockCondition` on `isVpn` reports an answer without it as missing it instead of reading it as false.
 
 ```js
 result.isHosting ?? false        // when you only want the flag
-result.isHosting === undefined   // on the free plan's basics: not in your plan
-result.isVpn === undefined       // an answer with the basics: not in this answer
+result.isHosting === undefined   // on a free key's answers: not in your plan
+result.isVpn === undefined       // an answer that leaves it out: not in this answer
 result.capReached === true       // only on err.result: the answer a capped lookup raised with
 ```
 

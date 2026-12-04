@@ -6,8 +6,7 @@
 import { hasMembers } from './transport.js';
 
 export const LOOKUP_MEMBERS = ['ip'] as const;
-// A free key's answer past its organization's full answers for the day lacks it, per the spec; one that
-// carries it is still a boolean, never null.
+// An answer may lack it, per the spec; one that carries it is still a boolean, never null.
 export const LOOKUP_NOT_NULL = ['is_vpn'] as const;
 export const LOCATION_MEMBERS = [
     'continent', 'continent_name', 'country', 'country_name', 'timezone', 'currency_code', 'currency_name',

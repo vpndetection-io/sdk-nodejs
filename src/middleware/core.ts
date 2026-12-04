@@ -112,13 +112,13 @@ export interface MiddlewareOptions<Req> {
      * `not_bot`. One address is looked up with at most {@link MAX_AGENTS_PER_ADDRESS} crawler
      * agents an hour: past those, the lookup sends none, and the request passes as a crawler only
      * where the answer's `bot.verified` is true. Off, no agent is sent, so the cache keeps one entry
-     * per address. A verdict needs every field (a paid plan or a free key's full answers): a served answer without
+     * per address. A verdict needs every field, which a paid plan answers: a served answer without
      * one is reported once under `onMissingField`.
      */
     allowBots?: boolean;
     /**
      * What to do when the condition names a member your plan does not serve, or when `allowBots`
-     * sent an agent and the answer carries no verdict. Default `warn`. Without a key that includes
+     * sent an agent and the answer carries no verdict. Default `warn`. On a free key that includes
      * `isBot` and `asn.type`, which are a paid plan's: such a term never matches.
      */
     onMissingField?: MissingFieldAction;
@@ -128,9 +128,9 @@ export interface MiddlewareOptions<Req> {
     onWarn?: (message: string) => void;
     /**
      * Where the error-level log of a capped lookup goes. Defaults to `console.error`. A lookup answered with
-     * `capReached` true is a failed one (`quota_exceeded`): it fails open with nothing attached but the
-     * error, `failClosed` refuses it, and this is told at most once a minute per middleware, whatever
-     * the number of requests it fails. A request that is not capped logs nothing.
+     * `capReached` true (none is today) is a failed one (`quota_exceeded`): it fails open with nothing
+     * attached but the error, `failClosed` refuses it, and this is told at most once a minute per
+     * middleware, whatever the number of requests it fails. A request that is not capped logs nothing.
      */
     onError?: (message: string) => void;
 }
@@ -214,10 +214,9 @@ export function createCore<Req>(
                 result = await client.lookup(ip, agent === undefined ? lookupOptions : { ...lookupOptions, userAgent: agent });
             } catch (err) {
                 if (err instanceof CappedAnswerError) {
-                    capped('quota_exceeded: the organization\'s lookups with every field are used, so the lookup '
-                        + 'of this visitor was treated as failed and the request '
+                    capped('quota_exceeded: the lookup of this visitor was treated as failed and the request '
                         + (options.failClosed === true ? 'refused' : 'let through')
-                        + '; each answer has the basics until the allowance renews or is raised');
+                        + ', with nothing attached, until the quota resets or the plan changes');
                 }
                 return {
                     ip: ip,
@@ -236,7 +235,7 @@ export function createCore<Req>(
             if (agent !== undefined && !result.isBogon && result.userAgent === undefined) {
                 report(options.onMissingField ?? 'warn', warn, 'allowBots sent the request\'s User-Agent, but '
                     + 'the answer carries no userAgent verdict, so no crawler is let through: a verdict needs '
-                    + 'every field, on a paid plan or a free key\'s full answers.');
+                    + 'every field, on a paid plan.');
             }
             const verified = claim !== undefined && (claim.agent === undefined
                 ? result.bot?.verified === true
@@ -378,7 +377,7 @@ function onceEach(sink: (message: string) => void): (message: string) => void {
     };
 }
 
-// A capped key is capped on every request until its allowance moves, so one error log a minute is the loud
+// A capped key is capped on every request until its quota resets, so one error log a minute is the loud
 // signal, and one per request would be an outage of its own.
 function oncePerMinute(sink: (message: string) => void): (message: string) => void {
     let last = -Infinity;

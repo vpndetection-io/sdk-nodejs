@@ -1,6 +1,5 @@
-// A capped answer, the basics a key past its organization's allowance gets, can change as soon as the organization's
-// day, plan or cap does, so it is cached for a minute at most rather than for the
-// client's TTL.
+// A capped answer ends once the quota resets or the plan changes, so it is cached for a minute at most
+// rather than for the client's TTL.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
