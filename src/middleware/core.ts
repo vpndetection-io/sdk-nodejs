@@ -2,7 +2,7 @@ import { LRUCache } from 'lru-cache';
 
 import { isBogon } from '../bogon.js';
 import { VPNDetection, type CacheOptions } from '../client.js';
-import { CappedAnswerError, VPNDetectionError } from '../errors.js';
+import { VPNDetectionError } from '../errors.js';
 import { checkRetries, checkTimeout } from '../transport.js';
 import type { Result } from '../types.js';
 
@@ -127,10 +127,11 @@ export interface MiddlewareOptions<Req> {
     /** Where warnings go. Defaults to `console.warn`. */
     onWarn?: (message: string) => void;
     /**
-     * Where the error-level log of a capped lookup goes. Defaults to `console.error`. A lookup answered with
-     * `capReached` true (none is today) is a failed one (`quota_exceeded`): it fails open with nothing
-     * attached but the error, `failClosed` refuses it, and this is told at most once a minute per
-     * middleware, whatever the number of requests it fails. A request that is not capped logs nothing.
+     * Where the error-level log of a spent quota goes. Defaults to `console.error`. A lookup that fails as
+     * `quota_exceeded`, a key past its quota (a 429) or an answer with `capReached` true (none is today), is
+     * a failed one: it fails open with nothing attached but the error, `failClosed` refuses it, and this is
+     * told at most once a minute per middleware, whatever the number of requests it fails. A failure that is
+     * not a spent quota logs nothing here.
      */
     onError?: (message: string) => void;
 }
@@ -182,7 +183,7 @@ export function createCore<Req>(
         retries: checkRetries(options.retries) ?? 0,
     };
     const warn = onceEach(options.onWarn ?? ((message) => console.warn(message)));
-    const capped = oncePerMinute(options.onError ?? ((message) => console.error(message)));
+    const spent = oncePerMinute(options.onError ?? ((message) => console.error(message)));
     const agents = allowBots ? crawlerAgents() : undefined;
 
     return {
@@ -213,8 +214,8 @@ export function createCore<Req>(
             try {
                 result = await client.lookup(ip, agent === undefined ? lookupOptions : { ...lookupOptions, userAgent: agent });
             } catch (err) {
-                if (err instanceof CappedAnswerError) {
-                    capped('quota_exceeded: the lookup of this visitor was treated as failed and the request '
+                if (err instanceof VPNDetectionError && err.kind === 'quota_exceeded') {
+                    spent('quota_exceeded: the lookup of this visitor was treated as failed and the request '
                         + (options.failClosed === true ? 'refused' : 'let through')
                         + ', with nothing attached, until the quota resets or the plan changes');
                 }
@@ -377,8 +378,8 @@ function onceEach(sink: (message: string) => void): (message: string) => void {
     };
 }
 
-// A capped key is capped on every request until its quota resets, so one error log a minute is the loud
-// signal, and one per request would be an outage of its own.
+// A key past its quota is refused on every request until the quota resets, so one error log a minute is the
+// loud signal, and one per request would be an outage of its own.
 function oncePerMinute(sink: (message: string) => void): (message: string) => void {
     let last = -Infinity;
     return (message) => {

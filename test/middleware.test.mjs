@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 
 import { VPNDetection, VPNDetectionError, isBogon } from '../dist/index.js';
@@ -249,6 +250,102 @@ test('a capped lookup fails open with nothing attached, fails closed on request,
     const ok = await full.evaluate(req({}, c.body.ip));
     assert.equal(ok.result.capReached, false);
     assert.deepEqual(quiet, []);
+});
+
+// A spent quota is a 429 `quota_exceeded` with no `Retry-After` and no answer (the corpus's `quotaSpent`),
+// served here by a local origin. The core treats it as the capped lookup: nothing attached, fails open,
+// `failClosed` refuses, and one error log naming quota_exceeded comes at most once a minute per middleware,
+// the capped one's limit shared, so the two never log twice in a minute. A failure that is not a spent quota
+// writes none, and does not use up the minute.
+test('a spent quota logs once a minute, sharing the capped lookup\'s limit, and no other failure logs', async (t) => {
+    const q = data.middleware.quotaSpent;
+    const capped = data.middleware.capped;
+    const IP = '45.83.91.1';
+    t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+    const modes = {
+        spent: () => [q.status, q.headers, q.body],
+        capped: () => [200, {}, { ...capped.body, ip: IP }],
+        rateLimited: () => [429, { 'retry-after': '1' }, { error: 'too many requests' }],
+        serverError: () => [500, {}, { error: 'boom' }],
+        unauthorized: () => [401, {}, { error: 'bad key' }],
+    };
+    let mode = 'spent';
+    const server = createServer((request, response) => {
+        request.resume();
+        const [status, headers, body] = modes[mode]();
+        response.writeHead(status, { 'content-type': 'application/json', ...headers });
+        response.end(JSON.stringify(body));
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+        const baseUrl = `http://127.0.0.1:${server.address().port}`;
+        const core = (options) => createCore({
+            apiKey: 'key', baseUrl: baseUrl, cache: false, blockCondition: toIdiom(q.condition), ...options,
+        }, defaultIpSelector);
+        const evaluate = (c) => c.evaluate(req({}, IP));
+
+        const logged = [];
+        const warned = [];
+        const open = core({ onError: (m) => logged.push(m), onWarn: (m) => warned.push(m) });
+        for (let i = 0; i < 5; i++) {
+            const out = await evaluate(open);
+            assert.equal(out.blocked, q.expect.failOpen.passes === false, 'fails open');
+            assert.equal(out.result, undefined, 'nothing is attached as an answer');
+            assert.equal(out.error.kind, 'quota_exceeded');
+            assert.equal(out.error.status, 429);
+        }
+        assert.equal(logged.length, 1, `five spent-quota requests, one log: ${logged.join('; ')}`);
+        assert.match(logged[0], /quota_exceeded/);
+        assert.deepEqual(warned, [], 'no condition was evaluated, so no plan gap is reported');
+        t.mock.timers.tick(59_000);
+        await evaluate(open);
+        assert.equal(logged.length, 1, 'still the same minute');
+        t.mock.timers.tick(2_000);
+        await evaluate(open);
+        assert.equal(logged.length, 2, 'a minute later it says so again');
+
+        const closedLog = [];
+        const closed = await evaluate(core({ failClosed: true, onError: (m) => closedLog.push(m) }));
+        assert.equal(closed.blocked, q.expect.failClosed.passes === false, 'failClosed refuses it');
+        assert.equal(closedLog.length, 1);
+
+        // The capped lookup's limit is the same one, whichever comes first.
+        for (const order of [['spent', 'capped'], ['capped', 'spent']]) {
+            const shared = [];
+            const c = core({ onError: (m) => shared.push(m) });
+            for (const next of order) {
+                mode = next;
+                const out = await evaluate(c);
+                assert.equal(out.error.kind, 'quota_exceeded', order.join(' then '));
+                assert.equal(out.blocked, false, order.join(' then '));
+            }
+            assert.equal(shared.length, 1, `${order.join(' then ')} in one minute log once: ${shared.join('; ')}`);
+        }
+
+        // Any other failure writes no such line, and leaves the minute unspent.
+        const quiet = [];
+        const fresh = core({ onError: (m) => quiet.push(m) });
+        for (const other of ['serverError', 'rateLimited', 'unauthorized']) {
+            mode = other;
+            const out = await evaluate(fresh);
+            assert.notEqual(out.error.kind, 'quota_exceeded', other);
+            assert.equal(out.blocked, false, other);
+        }
+        assert.deepEqual(quiet, [], 'no failure but a spent quota writes the line');
+        mode = 'spent';
+        await evaluate(fresh);
+        assert.equal(quiet.length, 1, 'the first spent quota still logs at once');
+
+        // The default sink is console.error.
+        const seen = [];
+        t.mock.method(console, 'error', (m) => seen.push(m));
+        await evaluate(core({}));
+        assert.equal(seen.length, 1);
+        assert.match(seen[0], /quota_exceeded/);
+    } finally {
+        server.close();
+        server.closeAllConnections();
+    }
 });
 
 for (const c of data.middleware.invalidConditions) {
