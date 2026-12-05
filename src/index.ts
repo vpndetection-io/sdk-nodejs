@@ -15,8 +15,8 @@ export {
 } from './errors.js';
 export type { ErrorKind } from './errors.js';
 export type {
-    Result, VpnDetail, ClassDetail, ProxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail, SshDetail,
-    SmtpDetail, WebDetail, DnsResolverDetail, BitTorrentDetail, BotDetail, UserAgentVerdict, Location, Asn, Company, AbuseContact, LookupResponse,
+    Result, VpnDetail, ClassDetail, ProxyDetail, IspproxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail,
+    SshDetail, SmtpDetail, WebDetail, DnsResolverDetail, BitTorrentDetail, BotDetail, UserAgentVerdict, Location, Asn, Company, AbuseContact, LookupResponse,
 } from './types.js';
 export { DATABASE_FORMATS, STANDINGS, LICENSE_TYPES } from './types.js';
 export type {

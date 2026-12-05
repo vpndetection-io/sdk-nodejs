@@ -1,12 +1,13 @@
 import type {
     AbuseContact, Asn as WireAsn, BitTorrentDetail, BotDetail, CarrierDetail, ClassDetail, Company, Database,
-    DatabaseFormat, DnsResolverDetail, Location, LookupResponse as WireLookupResponse, ProxyDetail, PubproxyDetail,
-    SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, VpnDetail as WireVpnDetail, WebDetail,
+    DatabaseFormat, DnsResolverDetail, IspproxyDetail, Location, LookupResponse as WireLookupResponse, ProxyDetail,
+    PubproxyDetail, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, VpnDetail as WireVpnDetail,
+    WebDetail,
 } from './generated/types.gen.js';
 
 export type {
-    AbuseContact, BitTorrentDetail, BotDetail, CarrierDetail, ClassDetail, Company, DnsResolverDetail, Location,
-    ProxyDetail, PubproxyDetail, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail,
+    AbuseContact, BitTorrentDetail, BotDetail, CarrierDetail, ClassDetail, Company, DnsResolverDetail, IspproxyDetail,
+    Location, ProxyDetail, PubproxyDetail, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail,
 };
 
 /** The VPN attribution behind `isVpn`. The API no longer returns `method`, and this type no longer names it. */
@@ -87,6 +88,12 @@ export interface Result {
     isResproxy?: boolean;
     isDcproxy?: boolean;
     isMobproxy?: boolean;
+    /**
+     * Whether the address is one an ISP proxy service sells or runs on: a proxy server in a datacenter, on
+     * address space an internet service provider registers or announces. On a paid plan, so it is `undefined`
+     * on a free key's answers.
+     */
+    isIspproxy?: boolean;
     isPubproxy?: boolean;
     /** Whether the address is announced from many places at once. Every plan includes this. */
     isAnycast?: boolean;
@@ -119,6 +126,8 @@ export interface Result {
     resproxy?: ProxyDetail;
     dcproxy?: ProxyDetail;
     mobproxy?: ProxyDetail;
+    /** Detail for `isIspproxy`: `{}` when false, otherwise every key present. On a paid plan. */
+    ispproxy?: IspproxyDetail;
     pubproxy?: PubproxyDetail;
     carrier?: CarrierDetail;
     satellite?: SatelliteDetail;
@@ -172,13 +181,14 @@ export interface Result {
 // undefined. A member the spec adds fails to compile here until it is named.
 const RESULT_NAMES: Record<Exclude<keyof LookupResponse, 'is_bogon'>, Exclude<keyof Result, 'raw' | 'isBogon'>> = {
     ip: 'ip', is_vpn: 'isVpn', is_hosting: 'isHosting', is_relay: 'isRelay', is_tor: 'isTor', is_cdn: 'isCdn',
-    is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy', is_pubproxy: 'isPubproxy',
+    is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy', is_ispproxy: 'isIspproxy',
+    is_pubproxy: 'isPubproxy',
     is_anycast: 'isAnycast', is_carrier: 'isCarrier', is_satellite: 'isSatellite', is_ssh: 'isSsh',
     is_smtp: 'isSmtp', is_web: 'isWeb', is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent',
     is_bot: 'isBot', cap_reached: 'capReached', bot: 'bot', user_agent: 'userAgent',
     vpn: 'vpn', hosting: 'hosting', relay: 'relay', tor: 'tor', cdn: 'cdn', resproxy: 'resproxy', dcproxy: 'dcproxy',
-    mobproxy: 'mobproxy', pubproxy: 'pubproxy', carrier: 'carrier', satellite: 'satellite', ssh: 'ssh', smtp: 'smtp',
-    web: 'web', dns_resolver: 'dnsResolver', bittorrent: 'bittorrent', location: 'location', asn: 'asn',
+    mobproxy: 'mobproxy', ispproxy: 'ispproxy', pubproxy: 'pubproxy', carrier: 'carrier', satellite: 'satellite',
+    ssh: 'ssh', smtp: 'smtp', web: 'web', dns_resolver: 'dnsResolver', bittorrent: 'bittorrent', location: 'location', asn: 'asn',
     company: 'company', hostname: 'hostname', abuse: 'abuse',
 };
 

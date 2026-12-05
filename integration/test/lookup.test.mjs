@@ -75,7 +75,10 @@ test('each tier serves a superset of the tier below', { skip: LADDER }, async ()
 const FREE_RUNG = RUNGS.find((rung) => rung.tier === 'free');
 
 // The free plan answers the core answer on its organization's quota, no paid field ever, and a 429 past it.
-const PAID_FIELDS = ['is_hosting', 'is_cdn', 'is_bot', 'is_resproxy', 'is_dcproxy', 'is_mobproxy', 'is_pubproxy', 'company', 'abuse'];
+const PAID_FIELDS = [
+    'is_hosting', 'is_cdn', 'is_bot', 'is_resproxy', 'is_dcproxy', 'is_mobproxy', 'is_ispproxy', 'is_pubproxy',
+    'ispproxy', 'company', 'abuse',
+];
 
 test("a free-plan key's answer is the core answer with no paid field, or its quota is spent", { skip: skipFor(FREE_RUNG) }, async () => {
     const fixture = await answerFor(FREE_RUNG);

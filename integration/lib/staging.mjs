@@ -87,6 +87,15 @@ if (needsVersion('5.18.0', 'is_bot and bot') === false) {
     };
 }
 
+// is_ispproxy and ispproxy, read by the client from 6.1.0: a populated one carries its five documented keys, and
+// the object is empty while the flag is false. A paid plan's, so a lower plan's answer lacks both.
+if (needsVersion('6.1.0', 'is_ispproxy and ispproxy') === false) {
+    MEMBERS.ispproxy = {
+        required: ['provider', 'provider_name', 'first_seen', 'last_seen', 'confidence'],
+        optional: [],
+    };
+}
+
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
 // Wire name to the property the client maps it onto, which is what lets a test

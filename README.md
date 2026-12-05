@@ -42,7 +42,7 @@ Past its quota a key's lookup raises `quota_exceeded` instead of returning an an
 
 ### On the Data plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn`, the four proxy flags and `is_bot` as well, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), `bot` (whose bot it is and whether its operator vouches for the address), city-level `location`, the AS's `type`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent` for a lookup that sends one. Paid plans differ by quota alone. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap.
+The Data plan answers every field: `is_hosting`, `is_cdn`, the five proxy flags (`is_resproxy`, `is_dcproxy`, `is_mobproxy`, `is_ispproxy` with its `ispproxy` detail for ISP proxies, and `is_pubproxy`) and `is_bot` as well, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), `bot` (whose bot it is and whether its operator vouches for the address), city-level `location`, the AS's `type`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent` for a lookup that sends one. Paid plans differ by quota alone. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap.
 
 ```js
 const result = await client.lookup('45.83.91.1');
@@ -306,7 +306,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-A free key's answers leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag they carry only Tor's and relay's. Every answer carries `capReached`, `false` today. A field your plan does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
+A free key's answers leave out `isHosting`, `isCdn`, the five proxy flags (`isIspproxy` among them), the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag, `ispproxy` included, they carry only Tor's and relay's. Every answer carries `capReached`, `false` today. A field your plan does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
 
 `isVpn` and the AS's `type` are `boolean | undefined` and `string | undefined` in the types, so an answer that leaves one out reads it `undefined`, never `false` or `''`: the AS's `type` on a free key's answers, and `isVpn` on any answer that ever lacked it, such as a capped one. `result.raw` has them only when the API sent them, and a middleware `blockCondition` on `isVpn` reports an answer without it as missing it instead of reading it as false.
 
