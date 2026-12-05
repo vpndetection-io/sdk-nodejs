@@ -242,7 +242,7 @@ const { dataset, build } = event.data;  // a database.updated webhook's
 await client.database.download(dataset, 'mmdb', `./${dataset}.mmdb`, { build: build });
 ```
 
-The formats are `csvgz` and `mmdb`, exported as `DATABASE_FORMATS` for a caller that needs to validate or enumerate rather than switch — `STANDINGS` and `LICENSE_TYPES` likewise. Anything else is refused before the request leaves, as a `bad_request` naming what is allowed, because the TypeScript union only guards a TypeScript caller:
+The formats are `csvgz` and `mmdb`, exported as `DATABASE_FORMATS` for a caller that needs to validate or enumerate rather than switch. `STANDINGS` and `LICENSE_TYPES` are exported the same way. Anything else is refused before the request leaves, as a `bad_request` naming what is allowed, because the TypeScript union only guards a TypeScript caller:
 
 ```js
 import { DATABASE_FORMATS } from 'vpndetection';
