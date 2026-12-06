@@ -90,8 +90,8 @@ export interface Result {
     isMobproxy?: boolean;
     /**
      * Whether the address is one an ISP proxy service sells or runs on: a proxy server in a datacenter, on
-     * address space an internet service provider registers or announces. On a paid plan, so it is `undefined`
-     * on a free key's answers.
+     * address space an internet service provider registers or announces, listed in the last 90 days. On a paid
+     * plan, so it is `undefined` on a free key's answers.
      */
     isIspproxy?: boolean;
     isPubproxy?: boolean;
