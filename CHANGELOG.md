@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.2.0 - 2026-12-10
+
+### Features
+
+- Middleware: warn at build of an option it does not read ([`b5dcdeb`](https://github.com/vpndetection-io/sdk-nodejs/commit/b5dcdeba2897442a77d95a2756baff623e61bad2))
+
+### Fixes
+
+- Middleware: allow_bots sends the agents of 5 more crawlers ([`e540476`](https://github.com/vpndetection-io/sdk-nodejs/commit/e540476173eb956d598f6382c874ae58cb2cbe7a))
+- Middleware: allow_bots sends the agents of 5 more crawlers ([`e5cef15`](https://github.com/vpndetection-io/sdk-nodejs/commit/e5cef15db7a2d63d8046d25a47933d10d45220c2))
+- Spec 2026.12.06: a public proxy flag turns false 90 days after the last sighting ([`1b19824`](https://github.com/vpndetection-io/sdk-nodejs/commit/1b198242a59613c12d1e131d6c8e0b80d3333762))
+- Middleware: allow_bots sends the agents of 36 more crawlers ([`320ee85`](https://github.com/vpndetection-io/sdk-nodejs/commit/320ee85060e7b162a9e79709055af5b8a5a47f71))
+- Spec 2026.12.05.2: a proxy flag turns false 90 days after the last sighting ([`4a51bb8`](https://github.com/vpndetection-io/sdk-nodejs/commit/4a51bb86ebc47f19460ca8f7fdefcf59651f5c82))
+
 ## 6.1.0 - 2026-12-05
 
 ### Features
