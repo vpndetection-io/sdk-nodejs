@@ -250,6 +250,67 @@ export function createCore<Req>(
     };
 }
 
+/**
+ * Warn, once per key of `options` that names no option, of a key that would otherwise do nothing: a
+ * misspelled `blockCondition` blocks nobody. A key naming an option in another spelling (`block_condition`,
+ * `BlockCondition`) says which; `timeout` names `timeoutMs`. Any other key gets the list of options. The
+ * warning goes to `options.onWarn` when that is a function, and to `console.warn` otherwise.
+ *
+ * An adapter calls this at build, before {@link createCore}, naming its own keys in `adapterOptions` so they
+ * count as options. `createCore` alone does not call it, so a core built by hand is never warned.
+ */
+export function warnUnknownOptions(options: object, adapterOptions: readonly string[] = []): void {
+    if (typeof options !== 'object' || options === null) {
+        return;
+    }
+    const names = [...new Set([...Object.keys(OPTIONS), ...adapterOptions])].sort();
+    const onWarn = (options as { onWarn?: unknown }).onWarn;
+    const warn = typeof onWarn === 'function'
+        ? onWarn as (message: string) => void
+        : (message: string) => console.warn(message);
+    for (const key of Object.keys(options)) {
+        if (!names.includes(key)) {
+            warn(`vpndetection: unknown option ${JSON.stringify(key)}, which does nothing. `
+                + optionHint(key, names));
+        }
+    }
+}
+
+// Typed over the interface, so `tsc` fails once it gains an option this list lacks.
+const OPTIONS: Record<keyof MiddlewareOptions<unknown>, true> = {
+    client: true,
+    apiKey: true,
+    baseUrl: true,
+    cache: true,
+    timeoutMs: true,
+    retries: true,
+    ipSelector: true,
+    blockCondition: true,
+    failClosed: true,
+    allowBots: true,
+    onMissingField: true,
+    skip: true,
+    onWarn: true,
+    onError: true,
+};
+
+function optionHint(key: string, names: readonly string[]): string {
+    const spelled = spelling(key);
+    const same = names.find((name) => spelling(name) === spelled);
+    if (same !== undefined) {
+        return `Did you mean ${JSON.stringify(same)}?`;
+    }
+    // Not another spelling of timeoutMs, so named on its own, and with the unit it takes.
+    if (spelled === 'timeout') {
+        return 'Did you mean "timeoutMs", which takes milliseconds?';
+    }
+    return `The options are ${names.join(', ')}.`;
+}
+
+function spelling(name: string): string {
+    return name.replace(/[_-]/g, '').toLowerCase();
+}
+
 interface CrawlerClaim {
     /** The agent the lookup sends, absent past the address's bound. */
     agent?: string;
