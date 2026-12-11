@@ -1,6 +1,6 @@
 import { LRUCache } from 'lru-cache';
 
-import { isBogon } from '../bogon.js';
+import { isBogon, wireAddress } from '../bogon.js';
 import { VPNDetection, type CacheOptions } from '../client.js';
 import { VPNDetectionError } from '../errors.js';
 import { checkRetries, checkTimeout } from '../transport.js';
@@ -208,7 +208,7 @@ export function createCore<Req>(
                     + 'trusted-proxy setting or pass an ipSelector that reads your edge\'s header.');
             }
 
-            const claim = agents?.claim(ip, userAgent!(request));
+            const claim = agents?.claim(wireAddress(ip), userAgent!(request));
             const agent = claim?.agent;
             let result: Result;
             try {
@@ -317,7 +317,8 @@ interface CrawlerClaim {
 }
 
 /**
- * The crawler agents each address was looked up with. Only a crawler's agent is sent, and an
+ * The crawler agents each address was looked up with, keyed on the text the client sends and caches it
+ * as, so every spelling of one address shares one bound. Only a crawler's agent is sent, and an
  * address claiming more than {@link MAX_AGENTS_PER_ADDRESS} of them in an hour sends none past
  * those, so a visitor inventing an agent per request spends at most that many lookups.
  */

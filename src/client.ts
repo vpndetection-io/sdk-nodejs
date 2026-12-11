@@ -16,7 +16,7 @@ import type {
     ListDatabasesResponses, ListDownloadsResponses, LookupResponse, BatchLookupResponse,
 } from './generated/types.gen.js';
 
-import { bogonResult, isBogon, unmapped } from './bogon.js';
+import { bogonResult, canonical, isBogon, unmapped, wireAddress } from './bogon.js';
 import { loadNodeBuiltin } from './builtin.js';
 import { CappedAnswerError, errorFromEntry, errorFromResponse, VPNDetectionError } from './errors.js';
 import { OauthApi } from './oauth.js';
@@ -225,18 +225,20 @@ export class VPNDetection {
      * `quota_exceeded` and never retried. An answer whose `capReached` is true (none is today) raises
      * `quota_exceeded` carrying it as `result`, fresh or from the cache, and is never retried. An IPv4-mapped address
      * (`::ffff:8.8.8.8`) is the IPv4 address it carries: judged, sent and cached
-     * as that, so the answer names `8.8.8.8`. A bogon's answer carries no
-     * `userAgent`.
+     * as that, so the answer names `8.8.8.8`. Any other IPv6 address is judged, sent and cached
+     * in its canonical text (RFC 5952), so every spelling of one address is one cache entry and
+     * one request. A bogon's answer carries no `userAgent`.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         // First, or a bogon and a cached address would answer any value.
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
         const agent = checkUserAgent(options.userAgent);
-        const addr = unmapped(ip);
-        if (isBogon(addr)) {
-            return bogonResult(addr);
+        const carried = unmapped(ip);
+        if (isBogon(carried)) {
+            return bogonResult(carried);
         }
+        const addr = canonical(carried);
         if (this.cache === null) {
             return unlessCapped(await this.serve(addr, agent, options));
         }
@@ -324,7 +326,9 @@ export class VPNDetection {
      * `capReached` is true (none is today) is that entry's `quota_exceeded` error, carrying
      * the entry's answer as `result`, fresh or from the cache; the rest of the batch is returned. A per-call `concurrency` that is not a whole number from 1
      * is refused as `bad_request` before anything is sent. An IPv4-mapped address is looked
-     * up as the IPv4 address it carries, and its answer keyed as you passed it.
+     * up as the IPv4 address it carries, and its answer keyed as you passed it. So is an IPv6
+     * address, looked up in its canonical text (RFC 5952): several spellings of one address
+     * send it once, and each is a key of the answer.
      * The batch endpoint needs a paid plan: a free-plan key's request
      * of two or more addresses is a `bad_request` (HTTP 402). A request of one address is
      * answered as its lookup would be. `userAgents` sends an address's
@@ -339,7 +343,8 @@ export class VPNDetection {
         checkRetries(options.retries);
         const agents = checkUserAgents(options.userAgents);
         const asked = [...new Set(ips)];
-        const unique = [...new Set(asked.map(unmapped))];
+        const sent = asked.map(wireAddress);
+        const unique = [...new Set(sent)];
         const out = new Map<string, Result | VPNDetectionError>();
         const pending: string[] = [];
         // Every address that is neither a bogon nor cached goes through
@@ -404,7 +409,7 @@ export class VPNDetection {
         // settle in completion order, and a caller iterating the map should see
         // what they passed in. A capped answer was cached and shared as an answer;
         // it is an entry's error only here, so a cache hit raises again.
-        return new Map(asked.map((ip) => [ip, cappedAsError(out.get(unmapped(ip))!)]));
+        return new Map(asked.map((ip, i) => [ip, cappedAsError(out.get(sent[i])!)]));
     }
 
     // One POST /batch, mapped back onto the addresses it was asked about. A
@@ -514,7 +519,7 @@ function checkUserAgents(userAgents: unknown): Map<string, string> {
     for (const [ip, agent] of entries) {
         const checked = checkUserAgent(agent);
         if (checked !== undefined) {
-            agents.set(unmapped(String(ip)), checked);
+            agents.set(wireAddress(String(ip)), checked);
         }
     }
     return agents;
