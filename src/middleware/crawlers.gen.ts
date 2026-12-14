@@ -2,6 +2,7 @@
 
 /** Lowercase substrings, one of which a crawler's ASCII-lowercased User-Agent contains. */
 export const CRAWLER_TERMS: readonly string[] = [
+    '(nava/',
     '+http',
     'accessstatus',
     'adretriever',
@@ -96,6 +97,8 @@ export const CRAWLER_TERMS: readonly string[] = [
     'sansec security monitor',
     'screaming frog',
     'securityheaders',
+    'semonto/',
+    'sendcloud/',
     'shopify-captain-hook',
     'simpay-ipn',
     'sistrix optimizer',
@@ -103,7 +106,9 @@ export const CRAWLER_TERMS: readonly string[] = [
     'skypeuripreview',
     'slack-imgproxy',
     'slurp',
+    'snipcart/',
     'sogou',
+    'solarwinds/',
     'spider',
     'stape',
     'statuscake',
