@@ -17,7 +17,7 @@ Requires Node.js 22 or newer. TypeScript types are included.
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets ([below](#errors)). The Data plan answers every field ([pricing](https://vpndetection.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets ([below](#errors)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)).
 
 ```js
 import { VPNDetection, VPNDetectionError } from 'vpndetection';
@@ -40,15 +40,15 @@ try {
 
 Past its quota a key's lookup raises `quota_exceeded` instead of returning an answer, and the library never retries it, since it lasts until the quota resets. Catching it is the way to carry on. [A capped answer raises](#a-capped-answer-raises) covers an answer that ever carries `capReached: true`.
 
-### On the Data plan
+### On a paid plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn`, the five proxy flags (`is_resproxy`, `is_dcproxy`, `is_mobproxy`, `is_ispproxy` with its `ispproxy` detail for ISP proxies, and `is_pubproxy`) and `is_bot` as well, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), `bot` (whose bot it is and whether its operator vouches for the address), city-level `location`, the AS's `type`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent` for a lookup that sends one. Paid plans differ by quota alone. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap.
+A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): `is_hosting`, `is_cdn`, the five proxy flags (`is_resproxy`, `is_dcproxy`, `is_mobproxy`, `is_ispproxy` with its `ispproxy` detail for ISP proxies, and `is_pubproxy`) and `is_bot` as well, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), `bot` (whose bot it is and whether its operator vouches for the address), city-level `location`, the AS's `type`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent` for a lookup that sends one. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap. A field your plan does not answer is absent from the answer.
 
 ```js
 const result = await client.lookup('45.83.91.1');
 console.log(result.isVpn);              // true
-console.log(result.isHosting);          // on the Data plan
-console.log(result.vpn?.provider);      // on the Data plan
+console.log(result.isHosting);          // on a plan that answers it
+console.log(result.vpn?.provider);      // on a plan that answers it
 ```
 
 ### Your own address
@@ -60,7 +60,7 @@ console.log(result.ip);   // the address we saw this call come from
 
 ### The visitor's user agent
 
-Pass the `User-Agent` of the request you are deciding on, and on the Data plan the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
+Pass the `User-Agent` of the request you are deciding on, and on a plan that answers it, the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
 
 ```js
 const result = await client.lookup('66.249.66.1', { userAgent: req.headers['user-agent'] });
@@ -78,8 +78,8 @@ The empty string sends none, and `userAgent` is absent on an answer to a lookup 
 
 ```js
 const ent = await client.myEntitlement();
-console.log(ent.plan.name);         // Data, what to show
-console.log(ent.plan.key);          // data_4, what to compare against
+console.log(ent.plan.name);         // the plan's name, what to show
+console.log(ent.plan.key);          // the plan's key, what to compare against
 console.log(ent.usage.requests);    // 580
 console.log(ent.usage.window_end);  // when the quota resets
 ```

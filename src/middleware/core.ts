@@ -112,7 +112,7 @@ export interface MiddlewareOptions<Req> {
      * `not_bot`. One address is looked up with at most {@link MAX_AGENTS_PER_ADDRESS} crawler
      * agents an hour: past those, the lookup sends none, and the request passes as a crawler only
      * where the answer's `bot.verified` is true. Off, no agent is sent, so the cache keeps one entry
-     * per address. A verdict needs every field, which a paid plan answers: a served answer without
+     * per address. A verdict needs a plan that answers `userAgent`: a served answer without
      * one is reported once under `onMissingField`.
      */
     allowBots?: boolean;
@@ -236,7 +236,7 @@ export function createCore<Req>(
             if (agent !== undefined && !result.isBogon && result.userAgent === undefined) {
                 report(options.onMissingField ?? 'warn', warn, 'allowBots sent the request\'s User-Agent, but '
                     + 'the answer carries no userAgent verdict, so no crawler is let through: a verdict needs '
-                    + 'every field, on a paid plan.');
+                    + 'an answer from a plan that includes it.');
             }
             const verified = claim !== undefined && (claim.agent === undefined
                 ? result.bot?.verified === true
