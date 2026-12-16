@@ -162,7 +162,7 @@ const DETAIL_KEYS = [
 ];
 const EXPECT_KEYS = ['ip', 'isBogon', 'present', 'absent', 'emptyPresent', 'raises', 'heldAbsent', ...DETAIL_KEYS];
 
-const CAPPED_MESSAGE = 'the organization\'s lookups with every field are used; this answer has the basics';
+const CAPPED_MESSAGE = 'the organization\'s quota is used up; this answer has the basics';
 
 // What a capped answer raises, read against the corpus's `raises` and the exact message: the one SDK's own
 // `quota_exceeded`, status 200, never retryable, with the answer as `result`.
