@@ -2,6 +2,25 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.2.1 - 2026-12-19
+
+### Fixes
+
+- Middleware: a bound with no number to compare is refused when it is built ([`c3874b2`](https://github.com/vpndetection-io/sdk-nodejs/commit/c3874b20f7dacf088b13dc181f0cb07ce460d000))
+- Cache: one entry for every spelling of an IPv6 address ([`c5db3e7`](https://github.com/vpndetection-io/sdk-nodejs/commit/c5db3e7d359fa5e430fa31104290577f13f27d01))
+- Capped answer: say the organization's quota is used up ([`51b13dd`](https://github.com/vpndetection-io/sdk-nodejs/commit/51b13dd14c8b8e9eafecf93d66caee572a16e9c8))
+- Crawler terms: seven more bots ([`8779a62`](https://github.com/vpndetection-io/sdk-nodejs/commit/8779a6281e1c6a27e4bf5d0483eddda8198ab2df))
+- Crawler terms: Adyen and AlertSite ([`05f9bfb`](https://github.com/vpndetection-io/sdk-nodejs/commit/05f9bfb10f23dbae5e1a4cf50329f6299ead6ff0))
+- Crawler terms: four more bots ([`c1318b8`](https://github.com/vpndetection-io/sdk-nodejs/commit/c1318b863c15ea4b22d101cc1d030af938ab6aff))
+- Crawler terms: nine more bots ([`d3901a3`](https://github.com/vpndetection-io/sdk-nodejs/commit/d3901a36338bfc277079767d9581abe657663b57))
+- Crawler terms: daum/ and www.deadlinkchecker.com ([`d4d4bae`](https://github.com/vpndetection-io/sdk-nodejs/commit/d4d4baef1d4401e7cd0cb16bb78b8594352d415f))
+- Middleware: allowBots sends the agents of 5 more crawlers ([`5c01e5e`](https://github.com/vpndetection-io/sdk-nodejs/commit/5c01e5ebe7d36337aa9c5ca3ffc90d50d388c638))
+- Middleware: allowBots sends the agents of 4 more crawlers ([`5ed6eea`](https://github.com/vpndetection-io/sdk-nodejs/commit/5ed6eea1b91a2fee88f1d02a627d6c666206dc93))
+- Middleware: allowBots sends the agents of 7 more crawlers ([`65c2833`](https://github.com/vpndetection-io/sdk-nodejs/commit/65c283381d18162ba1a7e3f8d44afda534c1de29))
+- Middleware: allowBots sends the agents of 9 more crawlers ([`106f91d`](https://github.com/vpndetection-io/sdk-nodejs/commit/106f91d71f4fa7b7b4aa763a5cbc989cce373b8b))
+- Spec 2026.12.14.3: a paid plan answers its own fields ([`67c8ac8`](https://github.com/vpndetection-io/sdk-nodejs/commit/67c8ac8823d111374703888c78cbf2990a66ff46))
+- Spec 2026.12.14: an ISP proxy's medium confidence names no confirmed seller ([`7fb77c1`](https://github.com/vpndetection-io/sdk-nodejs/commit/7fb77c146d084c41872feed9d6f88ff836bbb8fc))
+
 ## 6.2.0 - 2026-12-10
 
 ### Features
