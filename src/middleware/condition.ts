@@ -122,6 +122,41 @@ export function constraintCount(condition: unknown): number {
     return 1;
 }
 
+/**
+ * Refuses a numeric bound no answer can be compared with, at construction: a NaN, text, null, list
+ * or object limit made every comparison false, so the bound held for every answer carrying the member,
+ * and a bound with no limit set held for all of them too. A limit left `undefined` is unset, as it
+ * always was.
+ */
+export function checkBounds(condition: unknown, path = 'blockCondition'): void {
+    if (Array.isArray(condition)) {
+        for (const entry of condition) {
+            checkBounds(entry, path);
+        }
+        return;
+    }
+    if (isNumericBound(condition)) {
+        const limits = Object.entries(condition);
+        for (const [name, limit] of limits) {
+            if (limit !== undefined && (typeof limit !== 'number' || Number.isNaN(limit))) {
+                const got = limit === null || typeof limit === 'number' ? String(limit) : typeof limit;
+                throw new Error(`vpndetection: ${path}.${name} must be a number, got ${got}`);
+            }
+        }
+        if (limits.every(([, limit]) => limit === undefined)) {
+            throw new Error(
+                `vpndetection: ${path} is a bound with no limit: give gte, gt, lte or lt a number`,
+            );
+        }
+        return;
+    }
+    if (isRecord(condition)) {
+        for (const [member, want] of Object.entries(condition)) {
+            checkBounds(want, `${path}.${member}`);
+        }
+    }
+}
+
 function matchesObject(
     condition: Record<string, unknown>, value: Record<string, unknown>,
 ): boolean {
