@@ -205,10 +205,12 @@ export function createCore<Req>(
             }
             if (isBogon(ip)) {
                 // Expected in local development. Anywhere else it means a proxy
-                // sits in front and its own address is what reached us.
+                // sits in front and its own address is what reached us. Once for the
+                // kind, not the address: a header a visitor writes names a new one at will.
                 warn(`resolved the client address as ${ip}, which is not a public address. `
                     + 'If this application runs behind a proxy or load balancer, configure its '
-                    + 'trusted-proxy setting or pass an ipSelector that reads your edge\'s header.');
+                    + 'trusted-proxy setting or pass an ipSelector that reads your edge\'s header.',
+                'non-public client address');
             }
 
             const claim = agents?.claim(wireAddress(ip), userAgent!(request));
@@ -431,14 +433,15 @@ function report(action: MissingFieldAction, warn: (message: string) => void, mes
 }
 
 // A misconfiguration is the same on every request, so saying so once is a
-// warning and saying so a million times is an outage of its own.
-function onceEach(sink: (message: string) => void): (message: string) => void {
+// warning and saying so a million times is an outage of its own. A message
+// holding anything a visitor writes is passed a `key` naming its kind.
+function onceEach(sink: (message: string) => void): (message: string, key?: string) => void {
     const seen = new Set<string>();
-    return (message) => {
-        if (seen.has(message)) {
+    return (message, key = message) => {
+        if (seen.has(key)) {
             return;
         }
-        seen.add(message);
+        seen.add(key);
         sink(`[vpndetection] ${message}`);
     };
 }

@@ -481,6 +481,38 @@ test('a bogon client address warns once and never reaches the network', async ()
     assert.match(warnings[0], /not a public address/);
 });
 
+// A header a visitor writes can name a different private address on every request: through 6.2.1 each
+// was a warning of its own, logged and remembered for as long as the process ran.
+test('a non-public client address warns once, whatever the address', async () => {
+    const { ips, warnings: expected, why } = data.middleware.bogonWarning;
+    let calls = 0;
+    const client = new VPNDetection({
+        cache: false,
+        fetch: async () => {
+            calls++;
+            return new Response(JSON.stringify({ ip: '45.83.91.1', is_vpn: true }), {
+                status: 200, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+    const warnings = [];
+    const core = createCore(
+        { client: client, blockCondition: { isHosting: true }, onWarn: (m) => warnings.push(m) },
+        headerIpSelector('x-real-ip'),
+    );
+    for (const ip of ips) {
+        await core.evaluate(req({ 'x-real-ip': ip }));
+    }
+    assert.equal(warnings.length, expected, why);
+    assert.ok(warnings[0].includes(`resolved the client address as ${ips[0]}, which is not a public address`));
+    assert.equal(calls, 0);
+
+    await core.evaluate(req({ 'x-real-ip': '45.83.91.2' }));
+    assert.equal(calls, 1);
+    assert.equal(warnings.length, expected + 1);
+    assert.match(warnings[expected], /blockCondition names isHosting/);
+});
+
 // A server listening on :: reports an IPv4 visitor as ::ffff:a.b.c.d. Through
 // 5.3.1 that form was a bogon, so every IPv4 visitor passed unlooked-up and
 // unblocked, with a warning blaming a proxy that was not there.
