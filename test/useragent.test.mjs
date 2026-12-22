@@ -173,6 +173,26 @@ test('a user agent that is not a string is refused before anything is sent', asy
     assert.equal(o.requests.length, 0);
 });
 
+// A lone surrogate has no percent-encoding, so through 6.2.1 a lookup failed as a network error after two
+// retries with nothing sent, and a batch sent one on.
+test('a user agent holding a lone surrogate is refused before anything is sent', async () => {
+    const o = origin();
+    const client = new VPNDetection({ apiKey: 'k', fetch: o.fetch });
+    const refused = { kind: 'bad_request', message: 'userAgent must be well-formed Unicode, with no lone surrogate' };
+    for (const lone of [0xd800, 0xdfff]) {
+        const agent = `Googlebot ${String.fromCharCode(lone)}`;
+        await assert.rejects(client.lookup('66.249.66.1', { userAgent: agent }), refused);
+        await assert.rejects(client.lookup('10.0.0.1', { userAgent: agent }), refused);
+        await assert.rejects(client.myIp({ userAgent: agent }), refused);
+        await assert.rejects(client.lookupBatch(['66.249.66.1'], { userAgents: { '66.249.66.1': agent } }), refused);
+    }
+    assert.equal(o.requests.length, 0);
+    // A surrogate pair is one character, sent as it is.
+    const paired = `Googlebot ${String.fromCodePoint(0x1f916)}`;
+    await client.lookup('66.249.66.1', { userAgent: paired });
+    assert.equal(o.requests[0].agent, paired);
+});
+
 test('an unreadable verdict is a retried server_error', async () => {
     let calls = 0;
     const client = new VPNDetection({
