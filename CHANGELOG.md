@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.2.2 - 2026-12-22
+
+### Fixes
+
+- Cache: hold at most 8,388,608 addresses, so a full one can evict ([`35b1176`](https://github.com/vpndetection-io/sdk-nodejs/commit/35b117670bb084201a351c00d282c4ccfd4a6043))
+- Refuse a user agent holding a lone surrogate as bad_request ([`df94aab`](https://github.com/vpndetection-io/sdk-nodejs/commit/df94aabe35e7f201084e0ae8888881f015a186bd))
+- Refuse an address that is not a string as bad_request ([`4c5d1d2`](https://github.com/vpndetection-io/sdk-nodejs/commit/4c5d1d2c3a724f95ced7cc53432927e9f7edb492))
+- Refuse a cache size past 16,777,216 as bad_request ([`a73480b`](https://github.com/vpndetection-io/sdk-nodejs/commit/a73480b3d7d1504a1b42ecd9c9a95a5299683666))
+- Middleware: warn once of a non-public client address, whatever it is ([`bf6f25f`](https://github.com/vpndetection-io/sdk-nodejs/commit/bf6f25f55684d89430c1d4f09a30b5238e2004c3))
+- Spec 2026.12.22: the ISP proxy confidence levels reworded ([`4dd36d2`](https://github.com/vpndetection-io/sdk-nodejs/commit/4dd36d2595b2168c3451c0a0d3dad626da05de39))
+- Answer a private IPv6 address with a zone locally ([`5febe0e`](https://github.com/vpndetection-io/sdk-nodejs/commit/5febe0e37783f26a030ca6e69bae0fa1841bc70a))
+- Crawler terms: six more bots ([`38ddab7`](https://github.com/vpndetection-io/sdk-nodejs/commit/38ddab75c85b50f635961305e20c78a952ff1b8d))
+- Crawler terms: six more bots ([`2585074`](https://github.com/vpndetection-io/sdk-nodejs/commit/2585074463a7b64e4cb2fe7b5bce0726ec155f9e))
+
 ## 6.2.1 - 2026-12-19
 
 ### Fixes
