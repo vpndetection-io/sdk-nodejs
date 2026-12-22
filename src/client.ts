@@ -50,10 +50,15 @@ const BATCH_MAX = 1000;
 // for `max` when it is built: far past this it threw a bare RangeError or ran the process out of memory.
 const CACHE_MAX = 2 ** 24;
 
+// A Map that also deletes holds only half as many for certain, since V8 counts a deleted entry until it
+// compacts: an lru-cache of 9 million threw "Map maximum size exceeded" once full and evicting.
+const CACHE_HELD_MAX = 2 ** 23;
+
 export interface CacheOptions {
     /**
      * Maximum number of addresses held, a whole number from 1 to 16777216 (2^24), the most entries a
-     * JavaScript Map holds. Default 10000.
+     * JavaScript Map holds. A full cache drops one entry to add another, which a Map does reliably only
+     * to half that, so no more than 8388608 (2^23) are ever held. Default 10000.
      */
     max?: number;
     /**
@@ -188,7 +193,7 @@ export class VPNDetection {
         }));
         const ttlMs = options.cache === false ? 0 : (checkCacheOption('ttlMs', options.cache?.ttlMs) ?? 60 * 60 * 1000);
         this.cache = options.cache === false ? null : new LRUCache<string, Result, () => Promise<Result>>({
-            max: checkCacheOption('max', options.cache?.max) ?? 10_000,
+            max: Math.min(checkCacheOption('max', options.cache?.max) ?? 10_000, CACHE_HELD_MAX),
             ttl: ttlMs,
             // Concurrent misses for one key share one request: every
             // `fetch()` while it is in flight gets the same promise, and a

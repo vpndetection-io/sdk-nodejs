@@ -102,7 +102,8 @@ test('a cache size past 2^24 is refused where it is set, and 2^24 is not', () =>
             return true;
         });
     }
-    assert.doesNotThrow(() => new VPNDetection({ fetch: api().fetch, cache: { max: 2 ** 24 } }));
+    // Allowed, and held to what a full cache can evict from: past 2^23 a set threw a bare RangeError.
+    assert.equal(new VPNDetection({ fetch: api().fetch, cache: { max: 2 ** 24 } }).cache.max, 2 ** 23);
 });
 
 test('a null cache TTL or size reads as the default', async () => {
