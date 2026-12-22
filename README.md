@@ -126,7 +126,7 @@ const result2 = await client.lookup('45.83.91.1');
 console.log(result2.isVpn);  // true, no API request, result was cached
 ```
 
-You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it. Each is a whole number from 1:
+You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it. Each is a whole number from 1, and `max` at most 16,777,216:
 
 ```js
 const client = new VPNDetection({

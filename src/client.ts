@@ -46,8 +46,15 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 // chunks of this size.
 const BATCH_MAX = 1000;
 
+// The most entries a JavaScript Map holds in V8, so a larger cache could never fill. lru-cache allocates
+// for `max` when it is built: far past this it threw a bare RangeError or ran the process out of memory.
+const CACHE_MAX = 2 ** 24;
+
 export interface CacheOptions {
-    /** Maximum number of addresses held, a whole number from 1. Default 10000. */
+    /**
+     * Maximum number of addresses held, a whole number from 1 to 16777216 (2^24), the most entries a
+     * JavaScript Map holds. Default 10000.
+     */
     max?: number;
     /**
      * How long an answer stays fresh, in whole milliseconds from 1. Default 1 hour.
@@ -841,6 +848,9 @@ function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefine
     }
     if (!(typeof value === 'number' && Number.isSafeInteger(value) && value >= 1)) {
         throw new VPNDetectionError('bad_request', `cache.${name} must be a whole number from 1, got ${String(value)}`);
+    }
+    if (name === 'max' && value > CACHE_MAX) {
+        throw new VPNDetectionError('bad_request', `cache.max must be at most ${CACHE_MAX}`);
     }
     return value;
 }

@@ -92,6 +92,19 @@ test('a cache TTL or size that is not a whole number from 1 is refused where it 
     }
 });
 
+// The cache is allocated for its size when it is built: through 6.2.1 a max of 2^32 threw a bare
+// RangeError, and one of 100 million ran the process out of memory.
+test('a cache size past 2^24 is refused where it is set, and 2^24 is not', () => {
+    for (const max of [2 ** 24 + 1, 2 ** 32, Number.MAX_SAFE_INTEGER]) {
+        assert.throws(() => new VPNDetection({ fetch: api().fetch, cache: { max: max } }), (err) => {
+            assert.ok(err instanceof VPNDetectionError, `max ${max}: wrong error type`);
+            assert.deepEqual([err.kind, err.message], ['bad_request', 'cache.max must be at most 16777216']);
+            return true;
+        });
+    }
+    assert.doesNotThrow(() => new VPNDetection({ fetch: api().fetch, cache: { max: 2 ** 24 } }));
+});
+
 test('a null cache TTL or size reads as the default', async () => {
     const client = new VPNDetection({ fetch: api().fetch, cache: { ttlMs: null, max: null } });
 
