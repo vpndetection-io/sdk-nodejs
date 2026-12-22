@@ -235,9 +235,11 @@ export class VPNDetection {
      * as that, so the answer names `8.8.8.8`. Any other IPv6 address is judged, sent and cached
      * in its canonical text (RFC 5952), so every spelling of one address is one cache entry and
      * one request. An IPv6 address with a zone (`fe80::1%eth0`) is judged without it, and a bogon's
-     * answer names it as passed, zone included. A bogon's answer carries no `userAgent`.
+     * answer names it as passed, zone included. A bogon's answer carries no `userAgent`. An `ip`
+     * that is not a string is refused as `bad_request` before any request.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
+        checkAddress(ip);
         // First, or a bogon and a cached address would answer any value.
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
@@ -341,7 +343,8 @@ export class VPNDetection {
      * of two or more addresses is a `bad_request` (HTTP 402). A request of one address is
      * answered as its lookup would be. `userAgents` sends an address's
      * `User-Agent` with it, only from a chunk where an address carries one, and
-     * each answer is cached on its address and agent.
+     * each answer is cached on its address and agent. `ips` that is a string, not iterable, or
+     * holding anything but strings is refused as `bad_request` before anything is sent.
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},
@@ -350,7 +353,7 @@ export class VPNDetection {
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
         const agents = checkUserAgents(options.userAgents);
-        const asked = [...new Set(ips)];
+        const asked = checkAddresses(ips);
         const sent = asked.map(wireAddress);
         const unique = [...new Set(sent)];
         const out = new Map<string, Result | VPNDetectionError>();
@@ -497,6 +500,27 @@ function checkApiKey(apiKey: unknown): string | undefined {
         throw new VPNDetectionError('bad_request', 'apiKey must not contain a character past U+00FF');
     }
     return key === '' ? undefined : key;
+}
+
+// Anything but a string threw a bare TypeError through 6.2.1.
+function checkAddress(ip: unknown): void {
+    if (typeof ip !== 'string') {
+        throw new VPNDetectionError('bad_request', 'ip must be a string');
+    }
+}
+
+/**
+ * A batch's addresses, duplicates dropped. A string is iterable too, and through 6.2.1 one passed
+ * for the list was looked up a character at a time.
+ */
+function checkAddresses(ips: unknown): string[] {
+    const iterable = typeof ips !== 'string'
+        && typeof (ips as Partial<Iterable<unknown>> | null | undefined)?.[Symbol.iterator] === 'function';
+    const asked = iterable ? [...new Set(ips as Iterable<unknown>)] : undefined;
+    if (asked === undefined || !asked.every((ip) => typeof ip === 'string')) {
+        throw new VPNDetectionError('bad_request', 'ips must be an array of address strings');
+    }
+    return asked as string[];
 }
 
 /**

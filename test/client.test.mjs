@@ -49,6 +49,31 @@ test('isBogon is on the client and agrees with the standalone export', () => {
     }
 });
 
+// Through 6.2.1 a non-string address threw a bare TypeError, and a batch given one string looked up each
+// of its characters.
+test('an address that is not a string is refused before any request', async () => {
+    const calls = [];
+    const client = new VPNDetection({
+        fetch: async (input) => {
+            calls.push(typeof input === 'string' ? input : input.url);
+            return Response.json({ results: {}, errors: {} });
+        },
+    });
+    for (const ip of [null, undefined, 5, {}, ['8.8.8.8']]) {
+        assert.equal(client.isBogon(ip), false, String(ip));
+        assert.equal(isBogon(ip), false, String(ip));
+        await assert.rejects(client.lookup(ip), { kind: 'bad_request', message: 'ip must be a string' });
+    }
+    const refused = { kind: 'bad_request', message: 'ips must be an array of address strings' };
+    for (const ips of ['8.8.8.8', null, undefined, 5, {}, ['8.8.8.8', 5], [null]]) {
+        await assert.rejects(client.lookupBatch(ips), refused, String(ips));
+    }
+    assert.deepEqual(calls, []);
+    // Any other iterable of strings is taken.
+    const batch = await client.lookupBatch(new Set(['10.0.0.1']));
+    assert.deepEqual([...batch.keys()], ['10.0.0.1']);
+});
+
 // A peer on a local interface arrives with its zone (`fe80::1%eth0`), which is no part of the address:
 // through 6.2.1 each was sent to the API, which refuses it.
 test('a zoned bogon is answered with no request, under the text passed', async () => {
