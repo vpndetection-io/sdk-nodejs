@@ -148,6 +148,8 @@ result.isBogon;   // true, this answer was computed rather than served
 result.isVpn;     // false
 ```
 
+An IPv6 address with a zone, such as `fe80::1%eth0` from a peer on a local interface, is judged without it. A private one is answered locally, and its answer names the address as you passed it.
+
 The check is available on the client, which is handy when your inputs are addresses anyway:
 
 ```js

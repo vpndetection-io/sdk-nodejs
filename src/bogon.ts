@@ -9,16 +9,29 @@ import type { LookupResponse, Result } from './types.js';
  *
  * These can never be VPN or proxy infrastructure, so the client answers them
  * itself and they never cost a request. An IPv4-mapped address
- * (`::ffff:8.8.8.8`) is judged as the IPv4 address it carries.
+ * (`::ffff:8.8.8.8`) is judged as the IPv4 address it carries, and an IPv6
+ * address with a zone (`fe80::1%eth0`) without it.
  */
 export function isBogon(ip: string): boolean {
-    const addr = unmapped(ip);
+    const addr = unmapped(unzoned(ip));
     if (addr.includes(':')) {
         const a = v6ToInt(addr);
         return a === null ? false : v6().some((r) => (a & r.mask) === r.net);
     }
     const a = v4ToInt(addr);
     return a === null ? false : v4().some((r) => (a & r.mask) >>> 0 === r.net);
+}
+
+/**
+ * An IPv6 address without its zone, which names an interface and is no part of the address, and any
+ * other string as given. Read off the text alone, so no interface is ever looked up.
+ */
+function unzoned(ip: string): string {
+    const at = ip.indexOf('%');
+    if (at === -1 || at === ip.length - 1 || !ip.slice(0, at).includes(':')) {
+        return ip;
+    }
+    return ip.slice(0, at);
 }
 
 /**

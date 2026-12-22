@@ -227,7 +227,8 @@ export class VPNDetection {
      * (`::ffff:8.8.8.8`) is the IPv4 address it carries: judged, sent and cached
      * as that, so the answer names `8.8.8.8`. Any other IPv6 address is judged, sent and cached
      * in its canonical text (RFC 5952), so every spelling of one address is one cache entry and
-     * one request. A bogon's answer carries no `userAgent`.
+     * one request. An IPv6 address with a zone (`fe80::1%eth0`) is judged without it, and a bogon's
+     * answer names it as passed, zone included. A bogon's answer carries no `userAgent`.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         // First, or a bogon and a cached address would answer any value.
