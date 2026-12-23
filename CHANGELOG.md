@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.2.3 - 2026-12-23
+
+### Fixes
+
+- Fix every request failing under Deno ([`5557952`](https://github.com/vpndetection-io/sdk-nodejs/commit/555795299e4aad144c03b655a769739e5ea257c8))
+- Refuse an address holding a lone surrogate as bad_request ([`31d24d0`](https://github.com/vpndetection-io/sdk-nodejs/commit/31d24d0078ce272cf6862b974a35bd3b76e26c10))
+- Judge an address of thousands of characters at once ([`1029e66`](https://github.com/vpndetection-io/sdk-nodejs/commit/1029e66e505880bcd5ea2aa497bbeffbf8980bb7))
+- Middleware: allowBots remembers only a public client address ([`a5cddb1`](https://github.com/vpndetection-io/sdk-nodejs/commit/a5cddb12fade260a125f5dec912b3a5abf7638bc))
+- Middleware: name a non-public client address without its zone ([`125fa7b`](https://github.com/vpndetection-io/sdk-nodejs/commit/125fa7bb775e334c3d63c7cfc283ec6fb9bc4c6c))
+- Middleware: allowBots sends the User-Agent of 14 more named crawlers ([`8cf3c3a`](https://github.com/vpndetection-io/sdk-nodejs/commit/8cf3c3a162b08360ba94cd5c1f0e421e3ccc2ffd))
+- Spec 2026.12.22.2: a spent quota, in place of an allowance ([`f315826`](https://github.com/vpndetection-io/sdk-nodejs/commit/f315826118748f7fb5d5b9f52386098e15c9cb08))
+
 ## 6.2.2 - 2026-12-22
 
 ### Fixes
