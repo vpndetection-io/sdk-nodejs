@@ -74,6 +74,39 @@ test('an address that is not a string is refused before any request', async () =
     assert.deepEqual([...batch.keys()], ['10.0.0.1']);
 });
 
+// A lone surrogate has no percent-encoding, so through 6.2.2 a lookup failed as a network error after two
+// retries with nothing sent, and a batch sent one on.
+test('an address holding a lone surrogate is refused before any request', async () => {
+    const sent = [];
+    const client = new VPNDetection({
+        cache: false,
+        fetch: async (input) => {
+            sent.push(input.method === 'POST' ? (await input.json()).ips : new URL(input.url).pathname);
+            return new Response(JSON.stringify({ error: 'not a valid IP address' }), {
+                status: 400, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+    const refused = { kind: 'bad_request', message: 'ip must be well-formed Unicode, with no lone surrogate' };
+    for (const lone of [0xd800, 0xdfff]) {
+        const bad = String.fromCharCode(lone);
+        for (const ip of [`8.8.8.8${bad}`, `2606:4700:4700::1111%${bad}`, `fe80::1%${bad}`]) {
+            await assert.rejects(client.lookup(ip), refused);
+            // In a batch it is that entry's error alone: the others are answered.
+            const out = await client.lookupBatch(['10.0.0.1', ip]);
+            assert.deepEqual([...out.keys()], ['10.0.0.1', ip]);
+            assert.equal(out.get('10.0.0.1').isBogon, true);
+            const { kind, message } = out.get(ip);
+            assert.deepEqual({ kind: kind, message: message }, refused);
+        }
+    }
+    assert.deepEqual(sent, []);
+    // A surrogate pair is one character: the API is asked about it.
+    const paired = `8.8.8.8${String.fromCodePoint(0x1f916)}`;
+    await assert.rejects(client.lookup(paired), { kind: 'bad_request', message: 'not a valid IP address' });
+    assert.equal(decodeURIComponent(sent[0]), `/${paired}`);
+});
+
 // A peer on a local interface arrives with its zone (`fe80::1%eth0`), which is no part of the address:
 // through 6.2.1 each was sent to the API, which refuses it.
 test('a zoned bogon is answered with no request, under the text passed', async () => {

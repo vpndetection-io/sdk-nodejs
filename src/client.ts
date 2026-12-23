@@ -148,6 +148,8 @@ export interface BatchOptions extends CallOptions {
     /**
      * Each address's `User-Agent`, keyed by the address as you pass it in `ips`, sent as
      * `lookup`'s `userAgent` is. An address left out, or given the empty string, sends none.
+     * Spellings of one address are one entry of the request, so give them one agent: the last
+     * listed for any of them is sent.
      */
     userAgents?: Readonly<Record<string, string>> | ReadonlyMap<string, string>;
 }
@@ -243,7 +245,7 @@ export class VPNDetection {
      * in its canonical text (RFC 5952), so every spelling of one address is one cache entry and
      * one request. An IPv6 address with a zone (`fe80::1%eth0`) is judged without it, and a bogon's
      * answer names it as passed, zone included. A bogon's answer carries no `userAgent`. An `ip`
-     * that is not a string is refused as `bad_request` before any request.
+     * that is not a string, or holds a lone surrogate, is refused as `bad_request` before any request.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         checkAddress(ip);
@@ -351,7 +353,8 @@ export class VPNDetection {
      * answered as its lookup would be. `userAgents` sends an address's
      * `User-Agent` with it, only from a chunk where an address carries one, and
      * each answer is cached on its address and agent. `ips` that is a string, not iterable, or
-     * holding anything but strings is refused as `bad_request` before anything is sent.
+     * holding anything but strings is refused as `bad_request` before anything is sent, and an
+     * address holding a lone surrogate is that entry's `bad_request`, never sent.
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},
@@ -372,6 +375,11 @@ export class VPNDetection {
         const shared: [string, Promise<Result | undefined>][] = [];
         const led = new Map<string, PromiseWithResolvers<Result>>();
         for (const ip of unique) {
+            // Its own error, never sent: one bad entry cannot lose the rest.
+            if (!ip.isWellFormed()) {
+                out.set(ip, illFormed('ip'));
+                continue;
+            }
             if (isBogon(ip)) {
                 out.set(ip, bogonResult(ip));
                 continue;
@@ -509,11 +517,19 @@ function checkApiKey(apiKey: unknown): string | undefined {
     return key === '' ? undefined : key;
 }
 
-// Anything but a string threw a bare TypeError through 6.2.1.
+// Anything but a string threw a bare TypeError through 6.2.1. A lone surrogate has no percent-encoding, so
+// one failed as a retried network error.
 function checkAddress(ip: unknown): void {
     if (typeof ip !== 'string') {
         throw new VPNDetectionError('bad_request', 'ip must be a string');
     }
+    if (!ip.isWellFormed()) {
+        throw illFormed('ip');
+    }
+}
+
+function illFormed(name: string): VPNDetectionError {
+    return new VPNDetectionError('bad_request', `${name} must be well-formed Unicode, with no lone surrogate`);
 }
 
 /**
@@ -545,7 +561,7 @@ function checkUserAgent(userAgent: unknown): string | undefined {
         throw new VPNDetectionError('bad_request', `userAgent must be a string, got ${typeof userAgent}`);
     }
     if (!userAgent.isWellFormed()) {
-        throw new VPNDetectionError('bad_request', 'userAgent must be well-formed Unicode, with no lone surrogate');
+        throw illFormed('userAgent');
     }
     return userAgent;
 }
