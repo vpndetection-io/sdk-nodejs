@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/vpndetection.svg)](https://www.npmjs.com/package/vpndetection)
 [![license](https://img.shields.io/npm/l/vpndetection.svg)](LICENSE)
 
-Find out in one call from Node.js whether an IP address is a VPN, a proxy, Tor, a relay or a server, with types and an hour's cache built in. This is the official client for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) API. To check the visitor on every request of a web app, take the package for [Express](https://docs.vpndetection.io/integrations/express?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs), [Fastify](https://docs.vpndetection.io/integrations/fastify?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) or [Next.js](https://docs.vpndetection.io/integrations/nextjs?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) instead, which is built on this one.
+Find out in one call from Node.js whether an IP address is a VPN, a proxy, Tor, a relay or a server, with types and an hour's cache built in. This is the official client for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) API. To check the visitor on every request of a web app, take the package for [Express](https://docs.vpndetection.io/sdks/express?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs), [Fastify](https://docs.vpndetection.io/sdks/fastify?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) or [Next.js](https://docs.vpndetection.io/sdks/nextjs?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) instead, which is built on this one.
 
 ## Getting Started
 
@@ -136,7 +136,7 @@ console.log(real.userAgent?.verdict, forged.userAgent?.verdict); // verified spo
 | Requests go out | through Node's own `fetch` | `fetch`: a function of yours, for a proxy or a test |
 | They go to | `https://api.vpndetection.io` | `baseUrl`, to rehearse a failure against a server of yours |
 
-They suit a worker. When a visitor is waiting, give that one call less: `client.lookup(ip, { timeoutMs: 1500, retries: 0 })`. The [packages for web frameworks](https://docs.vpndetection.io/integrations/frameworks?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) are that short by default. `lookupBatch` takes both options too, and `concurrency` with them. If all you want to know is whether an address is a private one, the package exports `isBogon(ip)`.
+They suit a worker. When a visitor is waiting, give that one call less: `client.lookup(ip, { timeoutMs: 1500, retries: 0 })`. The [packages for web frameworks](https://docs.vpndetection.io/sdks/frameworks?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) are that short by default. `lookupBatch` takes both options too, and `concurrency` with them. If all you want to know is whether an address is a private one, the package exports `isBogon(ip)`.
 
 ## Your quota, and your server's address
 
