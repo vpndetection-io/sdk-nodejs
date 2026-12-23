@@ -544,6 +544,20 @@ test('the warning prints no odd or long spelling of a private address', async ()
     }
 });
 
+// The pattern that reads a dotted tail cost time quadratic in the text's length: through 6.2.2 a 15,000
+// digit header held every other request for most of a second.
+test('a client address of thousands of characters is judged at once', async () => {
+    const fetch = async () => new Response('{}', { status: 400 });
+    const core = createCore(
+        { client: new VPNDetection({ cache: false, fetch: fetch }), onWarn: () => {} }, headerIpSelector('x-real-ip'),
+    );
+    const started = Date.now();
+    for (const ip of [`:${'1'.repeat(30_000)}`, `fe80::1%${'1'.repeat(30_000)}`]) {
+        await core.evaluate(req({ 'x-real-ip': ip }));
+    }
+    assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
 test('an IPv4-mapped visitor is looked up and blocked as the IPv4 address it carries', async () => {
     const paths = [];
     const client = new VPNDetection({
