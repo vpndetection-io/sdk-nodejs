@@ -33,6 +33,10 @@ jobs:
             exit 1
           fi
       - run: pnpm run test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.9'
+      - run: pnpm run test:deno
       - run: pnpm publish --provenance --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

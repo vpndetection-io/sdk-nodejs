@@ -1,6 +1,24 @@
 import pRetry from 'p-retry';
 
 import { errorFromResponse, VPNDetectionError } from './errors.js';
+import { createClient } from './generated/client/index.js';
+import type { Client, Config } from './generated/client/index.js';
+
+/**
+ * The generated client, sending no `client` of its own with a request. Each generated call names the client
+ * it goes through in its options, which all reach `new Request`, and Deno's Request reads a `client` there
+ * as a `Deno.HttpClient`: it threw a TypeError on ours, which the generated client swallows, so through
+ * 6.2.2 every request under Deno failed as `no response from the API` with nothing sent. The generated
+ * calls use `get` and `post` alone, which a test holds them to.
+ */
+export function portableClient(config: Config): Client {
+    const generated = createClient(config);
+    return { ...generated, get: withoutClient(generated.get), post: withoutClient(generated.post) };
+}
+
+function withoutClient(send: Client['get']): Client['get'] {
+    return ((options) => send({ ...options, client: undefined } as typeof options)) as Client['get'];
+}
 
 // The generated client puts a non-2xx body on `error` rather than `data`, and
 // types `response` as optional because a transport failure produces neither.

@@ -64,6 +64,7 @@
     "scripts": {
         "build": "rm -rf dist && openapi-ts && node scripts/version.mjs && tsc",
         "test": "pnpm run build && node --test test/*.test.mjs",
+        "test:deno": "deno test --no-lock --node-modules-dir=manual --allow-net --allow-read --allow-write test/deno/",
         "prepublishOnly": "pnpm run build",
         "lint": "eslint .",
         "generate": "openapi-ts && node scripts/version.mjs"

@@ -13,7 +13,7 @@ It tells you whether an IP address is a VPN, residential proxy, Tor node, relay 
 npm install vpndetection
 ```
 
-Requires Node.js 22 or newer. TypeScript types are included.
+Requires Node.js 22 or newer. It also runs in Deno, where every call was tried on version 2.9.9. TypeScript types are included.
 
 ## Usage
 

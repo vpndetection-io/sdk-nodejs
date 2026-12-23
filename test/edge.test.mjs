@@ -21,3 +21,12 @@ test('no built module imports a Node.js builtin', () => {
         assert.deepEqual(builtins, [], `${file} imports a Node.js builtin`);
     }
 });
+
+// Deno's Request reads a `client` of its own, so the client takes it off what `get` and `post` send. A call
+// generated through any other method would keep it, and fail there.
+test('every generated call goes through get or post', () => {
+    const source = readFileSync(join(dist, 'generated/sdk.gen.js'), 'utf8');
+    const methods = [...source.matchAll(/client\)\.([\w.]+)\(/g)].map((match) => match[1]);
+    assert.ok(methods.length > 10, `found only ${methods.length} calls`);
+    assert.deepEqual([...new Set(methods)].sort(), ['get', 'post']);
+});

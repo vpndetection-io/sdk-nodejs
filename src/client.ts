@@ -4,7 +4,7 @@ import pLimit from 'p-limit';
 import type { Writable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 
-import { createClient, createConfig } from './generated/client/index.js';
+import { createConfig } from './generated/client/index.js';
 import type { Client } from './generated/client/index.js';
 import { VERSION } from './generated/version.js';
 import {
@@ -25,7 +25,8 @@ import {
     isLookup,
 } from './shapes.js';
 import {
-    asError, checkConcurrency, checkRetries, checkTimeout, deadline, readable, unwrap, withRetry,
+    asError, checkConcurrency, checkRetries, checkTimeout, deadline, portableClient, readable, unwrap,
+    withRetry,
 } from './transport.js';
 import { DATABASE_FORMATS, toResult, type Result } from './types.js';
 
@@ -184,7 +185,7 @@ export class VPNDetection {
         // the same implementation a test substituted.
         const fetchImpl = named(options.fetch ?? globalThis.fetch.bind(globalThis));
         const apiKey = checkApiKey(options.apiKey);
-        this.client = createClient(createConfig({
+        this.client = portableClient(createConfig({
             // Every path appended starts with a slash, and a second one is another
             // path, which the API answers with a redirect.
             baseUrl: (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, ''),
