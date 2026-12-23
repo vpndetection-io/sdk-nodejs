@@ -27,10 +27,21 @@ export function isBogon(ip: string): boolean {
 }
 
 /**
+ * Whether a string is an address in one of its usual spellings, with no zone: a dotted IPv4 address,
+ * or IPv6 as the URL parser takes it. `isBogon` also reads `10.0.0.01e0` or `10.\t0.0.1` as one, at any
+ * length.
+ */
+export function isWritten(ip: string): boolean {
+    return ip.includes(':') ? v6Text(ip) !== undefined : DOTTED.test(ip);
+}
+
+const DOTTED = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+/**
  * An IPv6 address without its zone, which names an interface and is no part of the address, and any
  * other string as given. Read off the text alone, so no interface is ever looked up.
  */
-function unzoned(ip: string): string {
+export function unzoned(ip: string): string {
     const at = ip.indexOf('%');
     if (at === -1 || at === ip.length - 1 || !ip.slice(0, at).includes(':')) {
         return ip;
@@ -68,18 +79,21 @@ export function wireAddress(ip: string): string {
     return isBogon(addr) ? addr : canonical(addr);
 }
 
-/**
- * A valid IPv6 address in RFC 5952 text, and any other string as given. The URL parser writes that
- * form, and refuses what is not an address, which the lenient `v6ToInt` would not.
- */
+/** A valid IPv6 address in RFC 5952 text, and any other string as given. */
 export function canonical(ip: string): string {
+    return v6Text(ip) ?? ip;
+}
+
+// The URL parser writes the RFC 5952 form, and refuses what is not an IPv6 address, which the lenient
+// `v6ToInt` would not.
+function v6Text(ip: string): string | undefined {
     if (!ip.includes(':') || !/^[0-9a-fA-F:.]+$/.test(ip)) {
-        return ip;
+        return undefined;
     }
     try {
         return new URL(`http://[${ip}]`).hostname.slice(1, -1);
     } catch {
-        return ip;
+        return undefined;
     }
 }
 

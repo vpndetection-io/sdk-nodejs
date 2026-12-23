@@ -516,6 +516,34 @@ test('a non-public client address warns once, whatever the address', async () =>
 // A server listening on :: reports an IPv4 visitor as ::ffff:a.b.c.d. Through
 // 5.3.1 that form was a bogon, so every IPv4 visitor passed unlooked-up and
 // unblocked, with a warning blaming a proxy that was not there.
+// The text after a zone's % is whatever the visitor wrote, escape codes included.
+test('the warning names a zoned address without its zone', async () => {
+    const ip = 'fe80::1%\u001b[2J forged log text';
+    const warnings = [];
+    const core = createCore(
+        { client: new VPNDetection(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
+    );
+    const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
+    assert.deepEqual([lookup.ip, lookup.result?.isBogon], [ip, true], 'the request keeps the text');
+    assert.equal(warnings.length, 1);
+    assert.ok(warnings[0].includes('resolved the client address as fe80::1, which is not a public address'), warnings[0]);
+    assert.ok(!warnings[0].includes('forged') && !warnings[0].includes('\u001b'), warnings[0]);
+});
+
+// The parser reads more than the usual spellings, so a header can write a private address at any length.
+test('the warning prints no odd or long spelling of a private address', async () => {
+    for (const ip of [`10.0.0.${'0'.repeat(8192)}1`, '10.\t0.0.1']) {
+        const warnings = [];
+        const core = createCore(
+            { client: new VPNDetection(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
+        );
+        const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
+        assert.equal(lookup.result?.isBogon, true, ip.slice(0, 20));
+        assert.equal(warnings.length, 1, ip.slice(0, 20));
+        assert.ok(warnings[0].length < 300 && !warnings[0].includes('\t'), warnings[0].slice(0, 120));
+    }
+});
+
 test('an IPv4-mapped visitor is looked up and blocked as the IPv4 address it carries', async () => {
     const paths = [];
     const client = new VPNDetection({
