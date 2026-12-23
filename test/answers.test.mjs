@@ -425,7 +425,8 @@ test('an answer without is_vpn is read, and one with a null or non-boolean is_vp
 // sent once, never retried, and the API's message reaches the caller as quota_exceeded. Counted at a local
 // origin, for an address lookup and a batch's whole call alike.
 test('a 429 without Retry-After is sent once and read as quota_exceeded, for a lookup and a batch', async () => {
-    const message = 'lookups without an API key are used up for today; a free key answers on: https://app.vpndetection.io/auth/signup';
+    const message = 'this address\'s quota without an API key is used until it resets; a free key answers on: '
+        + 'https://app.vpndetection.io/auth/signup?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit';
     const seen = [];
     const server = createServer((req, res) => {
         seen.push(`${req.method} ${req.url}`);
