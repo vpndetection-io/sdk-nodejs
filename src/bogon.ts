@@ -35,6 +35,19 @@ export function isWritten(ip: string): boolean {
     return ip.includes(':') ? v6Text(ip) !== undefined : DOTTED.test(ip);
 }
 
+/**
+ * The text a public address is remembered under, or `undefined` for anything else: a bogon, an address
+ * with a zone, and text that is no address. A usual spelling is at most 45 characters, so nothing else a
+ * header holds is kept.
+ */
+export function publicAddress(ip: string): string | undefined {
+    if (!isWritten(ip)) {
+        return undefined;
+    }
+    const address = wireAddress(ip);
+    return isBogon(address) ? undefined : address;
+}
+
 const DOTTED = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 
 /**
