@@ -126,14 +126,18 @@ export interface MiddlewareOptions<Req> {
     onMissingField?: MissingFieldAction;
     /** Skip classification for this request entirely. */
     skip?: (request: Req) => boolean;
-    /** Where warnings go. Defaults to `console.warn`. */
+    /**
+     * Where warnings go. Defaults to `console.warn`. A lookup that fails as `network`, `server_error`
+     * or `rate_limited` is told here, at most once a minute per middleware, whatever the number of
+     * requests it fails, and so, once when it is built, is a middleware with no API key and no client.
+     */
     onWarn?: (message: string) => void;
     /**
-     * Where the error-level log of a spent quota goes. Defaults to `console.error`. A lookup that fails as
-     * `quota_exceeded`, a key past its quota (a 429) or an answer with `capReached` true (none is today), is
-     * a failed one: it fails open with nothing attached but the error, `failClosed` refuses it, and this is
-     * told at most once a minute per middleware, whatever the number of requests it fails. A failure that is
-     * not a spent quota logs nothing here.
+     * Where the error-level logs go. Defaults to `console.error`. A lookup that fails as `quota_exceeded`, a
+     * key past its quota (a 429) or an answer with `capReached` true (none is today), is a failed one: it
+     * fails open with nothing attached but the error, `failClosed` refuses it, and this is told at most once
+     * a minute per middleware, whatever the number of requests it fails. So is one the API refused the key
+     * of, `unauthorized` or `forbidden`, at most once a minute of its own.
      */
     onError?: (message: string) => void;
 }
@@ -185,9 +189,19 @@ export function createCore<Req>(
         timeoutMs: checkTimeout(options.timeoutMs ?? undefined) ?? 2500,
         retries: checkRetries(options.retries) ?? 0,
     };
-    const warn = onceEach(options.onWarn ?? ((message) => console.warn(message)));
-    const spent = oncePerMinute(options.onError ?? ((message) => console.error(message)));
+    const warnSink = options.onWarn ?? ((message: string) => console.warn(message));
+    const errorSink = options.onError ?? ((message: string) => console.error(message));
+    const warn = onceEach(warnSink);
+    // A clock each, so a failure of one sort never hides another.
+    const spent = oncePerMinute(errorSink);
+    const refused = oncePerMinute(errorSink);
+    const passing = oncePerMinute(warnSink);
     const agents = allowBots ? crawlerAgents() : undefined;
+    // An unset environment variable reads as no key, and nothing else would say so.
+    if (!options.client && String(options.apiKey ?? '').trim() === '') {
+        warn('no API key is set, so a block condition may never match. Set apiKey to your key from '
+            + 'https://app.vpndetection.io, or pass a client of your own.');
+    }
 
     return {
         evaluate: async (request: Req): Promise<Lookup | undefined> => {
@@ -221,18 +235,30 @@ export function createCore<Req>(
             try {
                 result = await client.lookup(ip, agent === undefined ? lookupOptions : { ...lookupOptions, userAgent: agent });
             } catch (err) {
-                if (err instanceof VPNDetectionError && err.kind === 'quota_exceeded') {
-                    spent('quota_exceeded: the lookup of this visitor was treated as failed and the request '
-                        + (options.failClosed === true ? 'refused' : 'let through')
-                        + ', with nothing attached, until the quota resets or the plan changes');
+                const error = err instanceof VPNDetectionError ? err : new VPNDetectionError('network', String(err));
+                const fate = options.failClosed === true ? 'refused' : 'let through';
+                // A failed lookup lets its request through, so each sort that leaves a site unchecked is said.
+                // No line holds a word of the answer or of the request. A `bad_request` is said nowhere,
+                // since a visitor can cause one.
+                switch (error.kind) {
+                    case 'quota_exceeded':
+                        spent(`quota_exceeded: the lookup of this visitor was treated as failed and the request ${fate}`
+                            + ', with nothing attached, until the quota resets or the plan changes');
+                        break;
+                    case 'unauthorized':
+                    case 'forbidden':
+                        refused(`a lookup raised ${error.kind}: the API refused this API key, so requests are not `
+                            + `being checked. This one was ${fate}, with nothing attached. Set a key that works `
+                            + '(logged at most once a minute).');
+                        break;
+                    case 'network':
+                    case 'server_error':
+                    case 'rate_limited':
+                        passing(`a lookup raised ${error.kind}, so this request was ${fate} without being checked `
+                            + '(logged at most once a minute).');
+                        break;
                 }
-                return {
-                    ip: ip,
-                    error: err instanceof VPNDetectionError
-                        ? err
-                        : new VPNDetectionError('network', String(err)),
-                    blocked: options.failClosed === true,
-                };
+                return { ip: ip, error: error, blocked: options.failClosed === true };
             }
             if (condition !== undefined) {
                 // A request that sent no agent has no verdict to lack, whatever the plan serves.
@@ -455,13 +481,13 @@ function onceEach(sink: (message: string) => void): (message: string, key?: stri
     };
 }
 
-// A key past its quota is refused on every request until the quota resets, so one error log a minute is the
-// loud signal, and one per request would be an outage of its own.
+// A key that is refused or past its quota fails every request, so one line a minute is the loud signal,
+// and one per request would be an outage of its own.
 function oncePerMinute(sink: (message: string) => void): (message: string) => void {
     let last = -Infinity;
     return (message) => {
         const now = Date.now();
-        if (now - last < CAPPED_LOG_INTERVAL_MS) {
+        if (now - last < LOG_INTERVAL_MS) {
             return;
         }
         last = now;
@@ -469,4 +495,4 @@ function oncePerMinute(sink: (message: string) => void): (message: string) => vo
     };
 }
 
-const CAPPED_LOG_INTERVAL_MS = 60_000;
+const LOG_INTERVAL_MS = 60_000;
