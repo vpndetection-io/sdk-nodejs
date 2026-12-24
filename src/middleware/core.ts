@@ -14,6 +14,9 @@ import { CRAWLER_TERMS } from './crawlers.gen.js';
 /** The most crawler agents one address is looked up with while it is remembered. */
 export const MAX_AGENTS_PER_ADDRESS = 4;
 
+// The API reads an agent's first 1,024 bytes of UTF-8 and no more.
+const AGENT_BYTES = 1024;
+
 /** How long an address's crawler agents are remembered: the client's default cache TTL. */
 const AGENTS_TTL_MS = 60 * 60 * 1000;
 
@@ -113,9 +116,10 @@ export interface MiddlewareOptions<Req> {
      * Any other agent, an absent or an empty header sends none, since the verdict could only be
      * `not_bot`. One address is looked up with at most {@link MAX_AGENTS_PER_ADDRESS} crawler
      * agents an hour: past those, the lookup sends none, and the request passes as a crawler only
-     * where the answer's `bot.verified` is true. Off, no agent is sent, so the cache keeps one entry
-     * per address. A verdict needs a plan that answers `userAgent`: a served answer without
-     * one is reported once under `onMissingField`.
+     * where the answer's `bot.verified` is true. An agent longer than 1,024 bytes of UTF-8 is cut to
+     * them, between two characters, since the API reads no more. Off, no agent is sent, so the cache
+     * keeps one entry per address. A verdict needs a plan that answers `userAgent`: a served answer
+     * without one is reported once under `onMissingField`.
      */
     allowBots?: boolean;
     /**
@@ -364,7 +368,10 @@ function crawlerAgents() {
     });
     return {
         /** What this request's agent comes to, or `undefined` when it names no crawler. */
-        claim: (ip: string, header: string | undefined): CrawlerClaim | undefined => {
+        claim: (ip: string, raw: string | undefined): CrawlerClaim | undefined => {
+            // Cut before anything reads it: a long one made the lookup's URL too long, and the request
+            // passed a condition that should have refused it.
+            const header = typeof raw === 'string' ? cutAgent(raw) : undefined;
             if (header === undefined || header === '' || !namesCrawler(header)) {
                 return undefined;
             }
@@ -379,6 +386,21 @@ function crawlerAgents() {
             return { agent: header };
         },
     };
+}
+
+/** An agent's first {@link AGENT_BYTES} bytes of UTF-8, cut between two characters. */
+function cutAgent(agent: string): string {
+    let bytes = 0;
+    let end = 0;
+    for (const char of agent) {
+        const code = char.codePointAt(0)!;
+        bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+        if (bytes > AGENT_BYTES) {
+            return agent.slice(0, end);
+        }
+        end += char.length;
+    }
+    return agent;
 }
 
 /**

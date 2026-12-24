@@ -401,6 +401,7 @@ function clientAnswering(respond) {
 }
 
 const PUBLIC_IP = '45.83.91.1';
+const PAID = data.lookup.find((c) => c.name === 'max-full-shape').body;
 
 function req(headers = {}, ip = PUBLIC_IP) {
     return { headers: headers, ip: ip };
@@ -410,7 +411,7 @@ const view = (r) => ({
     header: (name) => r.headers[name.toLowerCase()],
     frameworkIp: () => r.ip,
 });
-const { defaultIpSelector, xffIpSelector, headerIpSelector } = bindSelectors(view);
+const { defaultIpSelector, xffIpSelector, headerIpSelector, userAgentSelector } = bindSelectors(view);
 
 test('enriches without blocking when no condition is configured', async () => {
     const core = createCore({ client: clientServing({ ip: '45.83.91.1', is_vpn: true }) },
@@ -768,4 +769,54 @@ test('a middleware with no API key says so once, when it is built', (t) => {
     const warned = t.mock.method(console, 'warn', () => {});
     createCore({}, defaultIpSelector);
     assert.equal(warned.mock.callCount(), 1);
+});
+
+// The agent travels in the lookup's URL, so a long one made that URL too long, the lookup failed and the
+// request passed. The stub refuses a URL past 8 KiB, as a server does.
+function agentStub(seen, ip) {
+    return new VPNDetection({
+        retries: 0,
+        fetch: async (input) => {
+            const url = new URL(typeof input === 'string' ? input : input.url);
+            seen.push(url.searchParams.get('user_agent'));
+            if (url.href.length > 8192) {
+                return new Response('', { status: 414 });
+            }
+            return new Response(JSON.stringify({ ...PAID, ip: ip, is_vpn: true }), {
+                status: 200, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+}
+
+test('a long agent is cut to the bytes the API reads, between two characters', async () => {
+    const c = data.middleware.longAgent;
+    for (const agent of c.agents) {
+        const header = agent.prefix + agent.repeat.repeat(agent.times);
+        const seen = [];
+        const core = createCore({
+            client: agentStub(seen, c.ip), blockCondition: toIdiom(c.condition), allowBots: true, onWarn: () => {},
+        }, defaultIpSelector, userAgentSelector);
+        const out = await core.evaluate(req({ 'user-agent': header }, c.ip));
+        assert.equal(out.blocked, c.expect.blocked, c.why);
+        assert.equal(seen.length, c.expect.requests, c.why);
+        assert.equal(Buffer.byteLength(seen[0]), agent.sentBytes, c.why);
+        assert.ok(header.startsWith(seen[0]));
+    }
+});
+
+test('the cut comes before the crawler check, the record and the lookup', async () => {
+    const seen = [];
+    const core = createCore({
+        client: agentStub(seen, PUBLIC_IP), allowBots: true, onWarn: () => {},
+    }, defaultIpSelector, userAgentSelector);
+    // Past the cut, no term: the header names no crawler.
+    await core.evaluate(req({ 'user-agent': `${'x'.repeat(1024)}Googlebot` }));
+    assert.deepEqual(seen, [null]);
+    // Six agents that differ only past the cut are one agent to the record and the cache.
+    for (let i = 0; i < 6; i++) {
+        await core.evaluate(req({ 'user-agent': `Googlebot ${'x'.repeat(1100)}${i}` }));
+    }
+    assert.equal(seen.length, 2);
+    assert.equal(seen[1].length, 1024);
 });
