@@ -17,10 +17,15 @@ type LeafCondition<T> =
             : T extends boolean ? boolean
                 : never;
 
+// A member the answer holds as a list (`web`'s rows, `pubproxy.protocols`) takes
+// a condition on one element, or a list of them for any-of.
+type MemberCondition<V> =
+    V extends readonly (infer E)[] ? MemberCondition<NonNullable<E>> | MemberCondition<NonNullable<E>>[]
+        : V extends object ? ConditionOn<V>
+            : LeafCondition<V> | false | null;
+
 type ConditionOn<T> = {
-    [K in keyof T]?: NonNullable<T[K]> extends object
-        ? ConditionOn<NonNullable<T[K]>>
-        : LeafCondition<NonNullable<T[K]>> | false | null;
+    [K in keyof T]?: MemberCondition<NonNullable<T[K]>>;
 };
 
 /**
@@ -33,11 +38,24 @@ type ConditionOn<T> = {
  *
  * ```ts
  * { isVpn: true, vpn: { provider: 'nordvpn' } }
- * { isResproxy: true, resproxy: { hits: { gte: 5 } } }
- * { isTor: true, vpn: { confidence: ['high', 'medium'] } }
+ * [{ isVpn: true }, { isTor: true }]
+ * { isDcproxy: true, dcproxy: { hits: { gte: 5 } } }
  * ```
  *
- * A list means OR, so any one of its entries blocking is enough.
+ * A rule on residential proxies or hosting also refuses people on iCloud Private Relay, Apple's
+ * service for iPhone and Mac users, whose addresses are often seen as both. To act on either, decide
+ * in your own handler and check `isRelay` first:
+ *
+ * ```ts
+ * if (lookup.result?.isRelay !== true && lookup.result?.isHosting === true) {
+ *     // your own step: a challenge, a second look, a refusal
+ * }
+ * ```
+ *
+ * A list means OR, so any one of its entries blocking is enough. A member the
+ * answer holds as a list matches when any one element does, every member of an
+ * object term on the same element: `{ web: { port: 443 } }`,
+ * `{ pubproxy: { protocols: 'socks5' } }`.
  */
 export type BlockCondition = ConditionOn<Omit<Result, 'raw'>>;
 
