@@ -11,7 +11,7 @@ import { keyFor } from './tiers.mjs';
 export const STAGING = 'https://api-staging.vpndetection.io';
 export const STAGING_ORIGIN = new URL(STAGING).origin;
 
-// A stable VPN address, and the one the README teaches.
+// A stable VPN address.
 export const PROBE = '45.83.91.1';
 
 const require = createRequire(import.meta.url);
