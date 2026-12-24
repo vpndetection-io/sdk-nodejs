@@ -8,8 +8,8 @@
 #   NPM_TOKEN=... ./scripts/publish.sh            # publish
 #   NPM_TOKEN=... DRY_RUN=1 ./scripts/publish.sh  # rehearse
 #
-# The token must be able to publish WITHOUT an interactive OTP: either a classic
-# automation token, or a granular access token with the 2FA bypass enabled.
+# The token must be able to publish WITHOUT an interactive OTP: a granular access
+# token with the 2FA bypass enabled, the only kind npm still takes for it.
 # Otherwise npm answers 403 "Two-factor authentication or granular access token
 # with bypass 2fa enabled is required to publish packages."
 #
@@ -32,16 +32,17 @@ fi
 
 # The anonymous volume gives the container its OWN node_modules. Without it the
 # bind mount exposes the host's, which pnpm then wants to purge (it was
-# installed for a different store) - and with no TTY to confirm, it aborts.
-# Worse, a purge that DID go ahead would delete the working tree's dependencies
-# out from under whoever is using them.
+# installed for a different store), deleting the working tree's dependencies out
+# from under whoever is using them.
 #
 # dist deliberately does NOT get one: it is a mount point rather than a
 # directory, so the build's `rm -rf dist` fails on it with "Resource busy".
+# The token is passed by name, so it never appears on docker's command line.
+export NPM_TOKEN
 docker run --rm \
     -v "$PWD:/w" -v /w/node_modules \
     -w /w \
-    -e NPM_TOKEN="$NPM_TOKEN" \
+    -e NPM_TOKEN \
     -e CI=true \
     -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     "$NODE_IMAGE" sh -euc "
