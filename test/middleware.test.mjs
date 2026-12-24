@@ -402,6 +402,7 @@ function clientAnswering(respond) {
 
 const PUBLIC_IP = '45.83.91.1';
 const PAID = data.lookup.find((c) => c.name === 'max-full-shape').body;
+const FREE = data.lookup.find((c) => c.name === 'free-key-basics').body;
 
 function req(headers = {}, ip = PUBLIC_IP) {
     return { headers: headers, ip: ip };
@@ -829,4 +830,16 @@ test('the cut comes before the crawler check, the record and the lookup', async 
     }
     assert.equal(seen.length, 2);
     assert.equal(seen[1].length, 1024);
+});
+
+test('a skip or an ipSelector that is no function is refused at construction', async () => {
+    for (const [option, value] of [['skip', true], ['skip', '/health'], ['ipSelector', 'x-real-ip'], ['ipSelector', {}]]) {
+        assert.throws(
+            () => createCore({ apiKey: 'test-key', [option]: value }, defaultIpSelector),
+            new RegExp(`${option} must be a function`),
+            `${option} ${JSON.stringify(value)}`,
+        );
+    }
+    const core = createCore({ client: clientServing(FREE), skip: null, ipSelector: null }, defaultIpSelector);
+    assert.equal((await core.evaluate(req())).blocked, false);
 });
