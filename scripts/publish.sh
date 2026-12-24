@@ -37,7 +37,8 @@ fi
 #
 # dist deliberately does NOT get one: it is a mount point rather than a
 # directory, so the build's `rm -rf dist` fails on it with "Resource busy".
-# The token is passed by name, so it never appears on docker's command line.
+# The token is passed to docker by name, and the npmrc in the container names the variable rather than
+# holding it, so it is on no command line that `ps` shows.
 export NPM_TOKEN
 docker run --rm \
     -v "$PWD:/w" -v /w/node_modules \
@@ -47,7 +48,7 @@ docker run --rm \
     -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     "$NODE_IMAGE" sh -euc "
         corepack enable
-        npm config set //registry.npmjs.org/:_authToken \"\$NPM_TOKEN\"
+        printf '%s\\n' '//registry.npmjs.org/:_authToken=\${NPM_TOKEN}' >> \"\$HOME/.npmrc\"
         pnpm install --frozen-lockfile --store-dir /tmp/pnpm-store
         pnpm run test
         pnpm publish $publish_args
