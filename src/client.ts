@@ -32,7 +32,7 @@ import { DATABASE_FORMATS, toResult, type Result } from './types.js';
 
 /**
  * Where `download` puts the bytes: a path to write, or a stream you opened
- * yourself and will close yourself.
+ * yourself, which `download` ends once the file is written and destroys if the transfer fails.
  */
 export type DownloadDestination = string | Writable;
 
@@ -624,7 +624,10 @@ function unreadableEntry(ip: string): VPNDetectionError {
     return new VPNDetectionError('server_error', `unreadable batch answer for ${ip}, status 200`, 200);
 }
 
-/** The licensed dataset downloads. Access is granted by contract, not self-serve. */
+/**
+ * The dataset downloads. Every organization can download Tor IP, Relay IP and Relay Provider from the
+ * start; the others need a license.
+ */
 export class DatabaseApi {
     constructor(
         private readonly client: Client,
@@ -633,6 +636,7 @@ export class DatabaseApi {
         private readonly fetchImpl: typeof globalThis.fetch,
     ) {}
 
+    /** Every database, licensed or not: `standing` says which your organization is licensed to download. */
     async list(): Promise<Database[]> {
         return withRetry(this.retries, async () => {
             const res = await deadline(this.timeoutMs, (signal) => listDatabases({
@@ -735,9 +739,11 @@ export class DatabaseApi {
      * `destination` is either a path or a writable stream you opened yourself.
      * A path is written through a neighboring `.part` file and renamed on
      * completion, so a transfer that dies half way leaves no truncated file
-     * that reads as a whole dataset; a stream you pass is written as-is and
-     * stays yours to close. Nothing is ever held in memory beyond a single
-     * chunk, whatever the dataset weighs.
+     * that reads as a whole dataset. A stream you pass is ended once the file is
+     * written, so write nothing to it afterwards, and destroyed if the transfer
+     * fails part way. A call refused before the transfer leaves it untouched.
+     * Nothing is ever held in memory beyond a single chunk, whatever the dataset
+     * weighs.
      *
      * Returns the number of bytes written.
      *
@@ -790,13 +796,10 @@ export class DatabaseApi {
     /**
      * Download one dataset file and hand back its bytes.
      *
-     * **This holds the entire file in memory**, and the catalog spans five
-     * orders of magnitude: `cdn_ip_v1` is 10 KB and `relay_ip_v1` 78 KB, which
-     * are nothing, while `vpn_ip_extended_v1` is a 628 MB mmdb and
-     * `resproxy_ip_90d_v1` 1.79 GB of csv.gz, which will cost you that much
-     * resident memory in one allocation and can fail outright. Reach for this
-     * at the small end, where the bytes are going straight into a parser; use
-     * `download` for anything you have not measured.
+     * **This holds the entire file in memory**, and a dataset can pass a
+     * gigabyte, which costs that much resident memory in one allocation and can
+     * fail outright. Check the file's size with `metadata` first, and use
+     * `download` for anything large.
      */
     async downloadBytes(
         id: string, format: DatabaseFormat, options: DownloadOptions = {},

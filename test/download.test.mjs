@@ -267,6 +267,27 @@ test('download accepts a writable stream', async (t) => {
 
     assert.equal(bytes, SMALL.length);
     assert.deepEqual(Buffer.concat(got), SMALL);
+    assert.equal(sink.writableEnded, true, 'the stream is ended once the file is written');
+});
+
+test('a stream is destroyed when its transfer dies, and left alone when none starts', async (t) => {
+    const dying = await start({ blobBytes: 4 * MIB.length, dieAfterBytes: MIB.length });
+    t.after(() => dying.server.close());
+    const refused = await start({ storageStatus: 403 });
+    t.after(() => refused.server.close());
+    const sink = () => new Writable({
+        write(_chunk, _enc, cb) {
+            cb();
+        },
+    });
+
+    const cut = sink();
+    await assert.rejects(() => dying.client.database.download('cdn_ip_v1', 'csvgz', cut));
+    assert.equal(cut.destroyed, true);
+
+    const untouched = sink();
+    await assert.rejects(() => refused.client.database.download('cdn_ip_v1', 'csvgz', untouched));
+    assert.deepEqual([untouched.destroyed, untouched.writableEnded], [false, false]);
 });
 
 test('downloadBytes returns the bytes', async (t) => {
