@@ -28,8 +28,8 @@ export function isBogon(ip: string): boolean {
 
 /**
  * Whether a string is an address in one of its usual spellings, with no zone: a dotted IPv4 address,
- * or IPv6 as the URL parser takes it. `isBogon` also reads `10.0.0.01e0` or `10.\t0.0.1` as one, at any
- * length.
+ * or IPv6 as the URL parser takes it. `isBogon` also reads an octet with any number of leading zeros as
+ * one, at any length.
  */
 export function isWritten(ip: string): boolean {
     return ip.includes(':') ? v6Text(ip) !== undefined : DOTTED.test(ip);
@@ -235,6 +235,8 @@ function v6() {
 
 const MAX128 = (1n << 128n) - 1n;
 
+const DIGITS = /^[0-9]+$/;
+
 function v4ToInt(ip: string): number | null {
     const p = ip.split('.');
     if (p.length !== 4) {
@@ -242,8 +244,9 @@ function v4ToInt(ip: string): number | null {
     }
     let n = 0;
     for (const part of p) {
-        const b = Number(part);
-        if (!Number.isInteger(b) || b < 0 || b > 255 || part === '') {
+        // Digits alone: `Number` also reads `0x0a`, `1e1` and a space or a newline around one.
+        const b = DIGITS.test(part) ? Number(part) : 256;
+        if (b > 255) {
             return null;
         }
         n = ((n << 8) | b) >>> 0;
@@ -280,10 +283,14 @@ function v6ToInt(ip: string): bigint | null {
             return null;
         }
     } else {
-        const head = a.slice(0, dbl).split(':').filter((g) => g !== '');
-        const tail = a.slice(dbl + 2).split(':').filter((g) => g !== '');
+        // An empty group stands beside `::` alone, so one anywhere else is refused below.
+        const before = a.slice(0, dbl);
+        const after = a.slice(dbl + 2);
+        const head = before === '' ? [] : before.split(':');
+        const tail = after === '' ? [] : after.split(':');
         const fill = 8 - head.length - tail.length;
-        if (fill < 0) {
+        // `::` stands for one group or more.
+        if (fill < 1) {
             return null;
         }
         groups = [...head, ...Array(fill).fill('0'), ...tail];

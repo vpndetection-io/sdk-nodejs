@@ -550,15 +550,25 @@ test('the warning names a zoned address without its zone', async () => {
 
 // The parser reads more than the usual spellings, so a header can write a private address at any length.
 test('the warning prints no odd or long spelling of a private address', async () => {
-    for (const ip of [`10.0.0.${'0'.repeat(8192)}1`, '10.\t0.0.1']) {
+    const ip = `10.0.0.${'0'.repeat(8192)}1`;
+    const warnings = [];
+    const core = createCore(
+        { client: new VPNDetection(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
+    );
+    const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
+    assert.equal(lookup.result?.isBogon, true);
+    assert.equal(warnings.length, 1);
+    assert.ok(warnings[0].length < 300, warnings[0].slice(0, 120));
+});
+
+test('text that only looks like an address is a failed lookup, not a private address', async () => {
+    for (const ip of [':'.repeat(45), '10.\t0.0.1']) {
         const warnings = [];
         const core = createCore(
             { client: new VPNDetection(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
         );
         const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
-        assert.equal(lookup.result?.isBogon, true, ip.slice(0, 20));
-        assert.equal(warnings.length, 1, ip.slice(0, 20));
-        assert.ok(warnings[0].length < 300 && !warnings[0].includes('\t'), warnings[0].slice(0, 120));
+        assert.deepEqual([lookup.result, lookup.error?.kind, warnings], [undefined, 'bad_request', []], ip);
     }
 });
 
