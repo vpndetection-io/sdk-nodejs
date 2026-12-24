@@ -764,6 +764,41 @@ test('a database ID or build holding a lone surrogate is refused before any requ
     assert.equal(calls, 0);
 });
 
+// Fires each of p-retry's waits once everything else has settled, so a retried call takes no seconds.
+async function withoutBackoff(t, fn) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let done = false;
+    const run = fn().finally(() => {
+        done = true;
+    });
+    while (!done) {
+        await new Promise((resolve) => setImmediate(resolve));
+        t.mock.timers.runAll();
+    }
+    await run;
+    t.mock.timers.reset();
+}
+
+// Through 6.2.3 an empty Location came back as the link, and none at all was a bad_request sent once.
+test('a redirect with no Location, or an empty one, is a retried server_error', async (t) => {
+    for (const headers of [{}, { location: '' }]) {
+        let calls = 0;
+        const client = new VPNDetection({
+            apiKey: 'k', retries: 2,
+            fetch: async () => {
+                calls++;
+                return new Response(null, { status: 302, headers: headers });
+            },
+        });
+        await withoutBackoff(t, () => assert.rejects(client.database.downloadUrl('bogon_ip_v1', 'mmdb'), (err) => {
+            assert.ok(err instanceof VPNDetectionError);
+            assert.deepEqual([err.kind, err.status, err.retryable], ['server_error', 302, true]);
+            return true;
+        }));
+        assert.equal(calls, 3, JSON.stringify(headers));
+    }
+});
+
 function timeoutWarnings(t) {
     const seen = [];
     const listener = (warning) => {
