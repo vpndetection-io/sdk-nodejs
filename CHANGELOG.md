@@ -2,6 +2,27 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.3.0 - 2026-12-24
+
+### Features
+
+- Middleware: say when a lookup fails, and when no API key is set ([`69c934a`](https://github.com/vpndetection-io/sdk-nodejs/commit/69c934af189729159efaef8d9bba340d2bd4c38c))
+
+### Fixes
+
+- Middleware: report a condition on a member your plan leaves out of an object ([`6a8d10b`](https://github.com/vpndetection-io/sdk-nodejs/commit/6a8d10b8cf4f179d4d50ce683ca80c0f04513c8c))
+- Middleware: cut a long User-Agent to the 1,024 bytes the API reads ([`ded8943`](https://github.com/vpndetection-io/sdk-nodejs/commit/ded8943f0054ae470997064a0ffdca06ec896d99))
+- Middleware: report a misspelled bound operator by its path ([`a7bcba9`](https://github.com/vpndetection-io/sdk-nodejs/commit/a7bcba9b14f7dc483ea58b893667f02b9f39ace2))
+- BlockCondition takes one value or one object for a list member ([`e998cfa`](https://github.com/vpndetection-io/sdk-nodejs/commit/e998cfae4c57eed842bb664d4f97f22ea5bffde1))
+- Find the middleware types under moduleResolution node ([`70fa14a`](https://github.com/vpndetection-io/sdk-nodejs/commit/70fa14aa8954aae90e711ae172b1f5b785cf07d0))
+- Read as an address only text that is one ([`50767ea`](https://github.com/vpndetection-io/sdk-nodejs/commit/50767ea2907208508523258628393c36fb55a935))
+- Keep the reason when an error answer's error text is empty ([`e97ae70`](https://github.com/vpndetection-io/sdk-nodejs/commit/e97ae70e9fdf82c534ea6c0c363d012a9583bf80))
+- Retry a download redirect with no Location, or an empty one, as a server_error ([`580bd39`](https://github.com/vpndetection-io/sdk-nodejs/commit/580bd39ac74516e3fd5332b7080962bee57c3b26))
+- Refuse a database ID or build holding a lone surrogate as bad_request ([`f95c377`](https://github.com/vpndetection-io/sdk-nodejs/commit/f95c377899df4742a9689266e03b6da059767290))
+- Middleware: a log function that throws no longer fails the request ([`bacf2e2`](https://github.com/vpndetection-io/sdk-nodejs/commit/bacf2e2d7ccc99d4062d31cc30c43a3a397d6b1b))
+- Middleware: refuse a skip or ipSelector that is no function when it is built ([`7621f5d`](https://github.com/vpndetection-io/sdk-nodejs/commit/7621f5dffbe9b0826f97e4b3331821ece70adb4f))
+- Middleware: allowBots sends the User-Agent of 8 more named crawlers ([`3605d2a`](https://github.com/vpndetection-io/sdk-nodejs/commit/3605d2a12161967efe55fce71a5e8327924fba29))
+
 ## 6.2.3 - 2026-12-23
 
 ### Fixes
