@@ -8,5 +8,28 @@ export default defineConfig({
     output: {
         path: './src/generated',
     },
+    // Only the operations the client calls, so what ships carries no wire code for the rest of the API.
+    parser: {
+        filters: {
+            operations: {
+                include: [
+                    'GET /{ip}',
+                    'GET /myip',
+                    'POST /batch',
+                    'GET /api/v1/entitlement',
+                    'GET /api/v1/database/list',
+                    'GET /api/v1/database/download',
+                    'GET /api/v1/database/metadata',
+                    'GET /api/v1/database/checksum',
+                    'GET /api/v1/database/downloads',
+                    'GET /.well-known/oauth-authorization-server',
+                    'POST /oauth/device_authorization',
+                    'POST /oauth/register',
+                    'POST /oauth/token',
+                    'POST /oauth/revoke',
+                ],
+            },
+        },
+    },
     plugins: ['@hey-api/client-fetch'],
 });
