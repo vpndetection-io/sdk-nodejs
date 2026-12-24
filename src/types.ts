@@ -19,12 +19,6 @@ export type VpnDetail = Omit<WireVpnDetail, 'method'>;
 // spec drops either member, and the suite fails once it stops requiring them.
 
 /**
- * The members of an object that an answer can leave out, by the object's name, which a condition on one
- * is reported by its path (`asn.type`) when the answer lacks it. An absent one is `undefined`, never `''`.
- */
-export const HELD_MEMBERS: Readonly<Record<string, readonly string[]>> = { asn: ['type'] };
-
-/**
  * The AS announcing an address. Every answer carries `country` and `rpki_status`. `type`, the kind of
  * network, is a paid plan's: a free key's answer lacks it, and it is `undefined` here and absent from
  * `raw.asn`, never `''`.

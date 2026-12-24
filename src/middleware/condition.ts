@@ -1,4 +1,4 @@
-import { HELD_MEMBERS, type Result } from '../types.js';
+import type { Result } from '../types.js';
 
 /**
  * A bound on a numeric member. Every key present must hold, so
@@ -51,15 +51,16 @@ export function matchesCondition(
 }
 
 /**
- * The members a condition names that this answer did not carry: a top-level member, or a paid one inside
- * an object every plan gets, by its path (`asn.type`).
+ * The members a condition names that this answer did not carry: a top-level
+ * member, or a paid one inside an object the answer does carry, by its path
+ * (`location.city`, `vpn.confidence`).
  *
  * A field your plan does not include is absent rather than false, so a
  * condition naming one can never match and the block would silently never
- * fire. Gating is per top-level member, which is why only the first segment of
- * each path is checked: `vpn` present but empty is a real answer meaning the
- * flag is false, not a plan gap. The one member read inside an object is the
- * AS's `type`, which a free key's answer lacks.
+ * fire. An empty object is a real answer, meaning the flag above it is false,
+ * so nothing inside one is reported: `vpn` present but `{}` is not a plan gap.
+ * A populated object carries every member the plan includes, so a member
+ * missing there is one.
  *
  * A bogon's answer reports nothing missing: it is synthesized in the widest
  * shape, so every member is present but a user agent's verdict, which the API
@@ -77,23 +78,7 @@ export function missingMembers(
     const answer = result as unknown as Record<string, unknown>;
     const missing = new Set<string>();
     for (const one of any) {
-        for (const [member, want] of Object.entries(one as Record<string, unknown>)) {
-            if (constraintCount(want) === 0) {
-                continue;
-            }
-            if (!(member in answer)) {
-                missing.add(member);
-                continue;
-            }
-            const held = Object.hasOwn(HELD_MEMBERS, member) ? HELD_MEMBERS[member]! : [];
-            const got = answer[member];
-            for (const name of held) {
-                if (isRecord(want) && !isNumericBound(want) && isRecord(got)
-                    && constraintCount(want[name]) > 0 && !(name in got)) {
-                    missing.add(`${member}.${name}`);
-                }
-            }
-        }
+        collectMissing(one as Record<string, unknown>, answer, '', missing);
     }
     return [...missing];
 }
@@ -153,6 +138,26 @@ export function checkBounds(condition: unknown, path = 'blockCondition'): void {
     if (isRecord(condition)) {
         for (const [member, want] of Object.entries(condition)) {
             checkBounds(want, `${path}.${member}`);
+        }
+    }
+}
+
+function collectMissing(
+    condition: Record<string, unknown>, value: Record<string, unknown>, prefix: string,
+    missing: Set<string>,
+) {
+    for (const [member, want] of Object.entries(condition)) {
+        if (constraintCount(want) === 0) {
+            continue;
+        }
+        const path = `${prefix}${member}`;
+        if (!(member in value)) {
+            missing.add(path);
+            continue;
+        }
+        const got = value[member];
+        if (isRecord(want) && !isNumericBound(want) && isRecord(got) && Object.keys(got).length > 0) {
+            collectMissing(want, got, `${path}.`, missing);
         }
     }
 }
