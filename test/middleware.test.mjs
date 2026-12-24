@@ -755,6 +755,35 @@ test('the quota, a refused key and a passing failure each have a minute of their
     assert.equal(warnings.length, 1, warnings.join('; '));
 });
 
+// The line is written while the request is being let through, so a sink that throws must not fail it.
+test('a log function that throws leaves a failed lookup failing open', async (t) => {
+    const printed = t.mock.method(console, 'error', () => {});
+    const broken = () => {
+        throw new TypeError('no logger');
+    };
+    const q = data.middleware.quotaSpent;
+    for (const answer of [[503, {}, { rc: 'UNAVAILABLE' }], [401, {}, { error: 'bad key' }], [q.status, q.headers, q.body]]) {
+        const core = createCore({
+            client: clientAnswering(() => answer), onWarn: broken, onError: broken,
+        }, defaultIpSelector);
+        const out = await core.evaluate(req());
+        assert.equal(out.blocked, false, String(answer[0]));
+    }
+    assert.equal(printed.mock.callCount(), 3);
+});
+
+test('a warning function that throws does not fail the request it warns about', async (t) => {
+    const printed = t.mock.method(console, 'error', () => {});
+    const core = createCore({
+        client: clientServing(FREE), blockCondition: { isHosting: true }, onWarn: () => {
+            throw new TypeError('no logger');
+        },
+    }, defaultIpSelector);
+    assert.equal((await core.evaluate(req())).blocked, false);
+    assert.equal((await core.evaluate(req({}, '10.0.0.1'))).blocked, false);
+    assert.equal(printed.mock.callCount(), 2);
+});
+
 test('a lookup past the deadline is told as a warning', async () => {
     const warnings = [];
     const hung = new VPNDetection({ retries: 0, cache: false, fetch: () => new Promise(() => {}) });

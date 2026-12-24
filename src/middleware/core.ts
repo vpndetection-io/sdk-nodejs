@@ -490,10 +490,22 @@ function report(action: MissingFieldAction, warn: (message: string) => void, mes
 }
 
 // A visitor can write the header the address came from, so a log line takes no zone, which is any text
+// These lines are written while a request is being let through, so a sink that throws, such as a logger's
+// method handed over without its logger, sends the line to the console rather than failing the request.
 // at all, and no spelling but a usual one.
 function logged(ip: string): string {
     const address = unzoned(ip);
     return isWritten(address) ? address : 'one written in no usual form';
+}
+
+// A line is written while a request is being let through, so a sink that throws, such as a logger's
+// method handed over without its logger, sends the line to the console rather than failing the request.
+function say(sink: (message: string) => void, message: string): void {
+    try {
+        sink(message);
+    } catch (err) {
+        console.error(message, err);
+    }
 }
 
 // A misconfiguration is the same on every request, so saying so once is a
@@ -506,7 +518,7 @@ function onceEach(sink: (message: string) => void): (message: string, key?: stri
             return;
         }
         seen.add(key);
-        sink(`[vpndetection] ${message}`);
+        say(sink, `[vpndetection] ${message}`);
     };
 }
 
@@ -520,7 +532,7 @@ function oncePerMinute(sink: (message: string) => void): (message: string) => vo
             return;
         }
         last = now;
-        sink(`[vpndetection] ${message}`);
+        say(sink, `[vpndetection] ${message}`);
     };
 }
 
