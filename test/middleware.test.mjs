@@ -402,7 +402,7 @@ function clientAnswering(respond) {
 
 const PUBLIC_IP = '45.83.91.1';
 const PAID = data.lookup.find((c) => c.name === 'max-full-shape').body;
-const FREE = data.lookup.find((c) => c.name === 'free-key-basics').body;
+const FREE = data.lookup.find((c) => c.name === 'free-location-asn').body;
 
 function req(headers = {}, ip = PUBLIC_IP) {
     return { headers: headers, ip: ip };
