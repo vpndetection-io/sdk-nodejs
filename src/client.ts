@@ -528,6 +528,13 @@ function checkAddress(ip: unknown): void {
     }
 }
 
+// A database's ID and a build go into the query, where a lone surrogate has no percent-encoding.
+function checkWellFormed(name: string, value: unknown): void {
+    if (typeof value === 'string' && !value.isWellFormed()) {
+        throw illFormed(name);
+    }
+}
+
 function illFormed(name: string): VPNDetectionError {
     return new VPNDetectionError('bad_request', `${name} must be well-formed Unicode, with no lone surrogate`);
 }
@@ -636,6 +643,7 @@ export class DatabaseApi {
     }
 
     async metadata(id: string): Promise<DatabaseMetadata> {
+        checkWellFormed('id', id);
         return withRetry(this.retries, async () => {
             const res = await deadline(this.timeoutMs, (signal) => databaseMetadata({
                 client: this.client, query: { id: id }, signal: signal,
@@ -652,6 +660,7 @@ export class DatabaseApi {
      * previous version came to return `undefined`.
      */
     async checksums(id: string, format: DatabaseFormat): Promise<DbChecksums> {
+        checkWellFormed('id', id);
         assertFormat(format);
         return withRetry(this.retries, async () => {
             const res = await deadline(this.timeoutMs, (signal) => databaseChecksum({
@@ -691,8 +700,10 @@ export class DatabaseApi {
         id: string, format: DatabaseFormat, options: DownloadOptions = {},
     ): Promise<string> {
         refuseTimeout('downloadUrl', options);
+        checkWellFormed('id', id);
         assertFormat(format);
         const build = options.build ?? undefined;
+        checkWellFormed('build', build);
         return withRetry(this.retries, async () => {
             const res = await deadline(this.timeoutMs, (signal) => downloadRedirect({
                 client: this.client,

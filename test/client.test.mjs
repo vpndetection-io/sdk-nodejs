@@ -738,6 +738,32 @@ test('a Retry-After is not waited out when no retry follows', async () => {
     }
 });
 
+// A lone surrogate has no percent-encoding, so through 6.2.3 a database ID or a build holding one failed
+// as a retried network error with nothing sent.
+test('a database ID or build holding a lone surrogate is refused before any request', async () => {
+    let calls = 0;
+    const client = new VPNDetection({
+        apiKey: 'k', retries: 0,
+        fetch: async () => {
+            calls++;
+            return new Response(JSON.stringify({ rc: 'UNAUTHORIZED' }), { status: 401 });
+        },
+    });
+    const db = client.database;
+    const bad = String.fromCharCode(0xd800);
+    for (const [name, call] of [
+        ['id', () => db.metadata(bad)],
+        ['id', () => db.checksums(bad, 'mmdb')],
+        ['id', () => db.downloadUrl(bad, 'mmdb')],
+        ['id', () => db.download(bad, 'mmdb', 'never-written.mmdb')],
+        ['id', () => db.downloadBytes(bad, 'mmdb')],
+        ['build', () => db.downloadUrl('bogon_ip_v1', 'mmdb', { build: bad })],
+    ]) {
+        await assert.rejects(call, { kind: 'bad_request', message: `${name} must be well-formed Unicode, with no lone surrogate` });
+    }
+    assert.equal(calls, 0);
+});
+
 function timeoutWarnings(t) {
     const seen = [];
     const listener = (warning) => {
