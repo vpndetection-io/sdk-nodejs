@@ -53,7 +53,8 @@ export function matchesCondition(
 /**
  * The members a condition names that this answer did not carry: a top-level
  * member, or a paid one inside an object the answer does carry, by its path
- * (`location.city`, `vpn.confidence`).
+ * (`location.city`, `vpn.confidence`). A condition laid over a number, a string or a flag, such as
+ * a misspelled bound operator, is reported by its path too.
  *
  * A field your plan does not include is absent rather than false, so a
  * condition naming one can never match and the block would silently never
@@ -156,8 +157,18 @@ function collectMissing(
             continue;
         }
         const got = value[member];
-        if (isRecord(want) && !isNumericBound(want) && isRecord(got) && Object.keys(got).length > 0) {
+        if (!isRecord(want) || isNumericBound(want)) {
+            continue;
+        }
+        if (isRecord(got) && Object.keys(got).length > 0) {
             collectMissing(want, got, `${path}.`, missing);
+        } else if (typeof got === 'number' || typeof got === 'string' || typeof got === 'boolean') {
+            // A condition laid over a value can never match, and a misspelled bound operator (`gtee`) reads as one.
+            for (const [term, inner] of Object.entries(want)) {
+                if (constraintCount(inner) > 0) {
+                    missing.add(`${path}.${term}`);
+                }
+            }
         }
     }
 }
