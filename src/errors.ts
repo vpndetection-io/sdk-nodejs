@@ -177,10 +177,11 @@ function messageOf(body: unknown): string | undefined {
         return undefined;
     }
     const b = body as Record<string, unknown>;
-    if (typeof b.error === 'string') {
+    // An empty `error` says nothing, so the `rc` beside it is the message; a non-empty one wins over it.
+    if (typeof b.error === 'string' && b.error !== '') {
         return b.error;
     }
-    if (typeof b.rc === 'string') {
+    if (typeof b.rc === 'string' && b.rc !== '') {
         return b.rc;
     }
     return undefined;
