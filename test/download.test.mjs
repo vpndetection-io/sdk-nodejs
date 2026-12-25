@@ -392,6 +392,32 @@ test('a storage 5xx before the body is retried', async (t) => {
     assert.deepEqual(Buffer.from(outcome.bytes), SMALL);
 });
 
+// The link authorizes itself, and fetch quotes one it cannot use in its own message: through 6.3.0 that
+// message was the error's.
+test('no error from a download holds the signed link', async () => {
+    const signature = 'X-Amz-Signature=5f1d';
+    const links = [
+        `/obj?${signature}`, `http://127.0.0.1:99999/obj?${signature}`, `http://[bad/obj?${signature}`,
+        `http://user:pass@127.0.0.1/obj?${signature}`, `http://127.0.0.1:1/obj?${signature}`,
+    ];
+    for (const link of links) {
+        // The API's answer is stubbed; the link is fetched for real.
+        const client = new VPNDetection({
+            retries: 0,
+            fetch: async (input, init) => typeof input === 'string'
+                ? globalThis.fetch(input, init)
+                : new Response(null, { status: 302, headers: { location: link } }),
+        });
+        for (const method of ['download', 'downloadBytes']) {
+            const rest = method === 'download' ? [join(tmp, 'never.csv.gz')] : [];
+            const err = await client.database[method]('cdn_ip_v1', 'csvgz', ...rest).then(() => undefined, (e) => e);
+            assert.ok(err instanceof VPNDetectionError, `${method} ${link}: ${err}`);
+            assert.deepEqual([err.kind, err.message], ['network', 'object storage could not be reached'], link);
+            assert.equal(`${err.stack} ${JSON.stringify(err)} ${err.cause}`.includes(signature), false, link);
+        }
+    }
+});
+
 for (const method of ['download', 'downloadBytes']) {
     test(`${method}: a transfer that dies part way is not fetched again`, async (t) => {
         const o = await start({ blobBytes: 4 * MIB.length, dieAfterBytes: MIB.length });
