@@ -200,6 +200,71 @@ test('an agent holding a lone surrogate fails the lookup and lets the request th
     assert.deepEqual([lookup.error?.kind, lookup.blocked, o.agents.length], ['bad_request', false, 0]);
 });
 
+// An answer with no userAgent verdict reads the same as a plan that serves none, so the lookup says
+// when the request named a crawler and its agent was not sent.
+test('the fifth crawler agent of one address is said to be withheld, the first four not', async () => {
+    const o = origin('spoofed');
+    const c = core(o, { allowBots: true, blockCondition: { userAgent: { verdict: 'spoofed' } } });
+    const lookups = [];
+    for (let n = 1; n <= MAX_AGENTS_PER_ADDRESS + 1; n++) {
+        lookups.push(await c.evaluate(request({ 'user-agent': crawler(n) })));
+    }
+    assert.deepEqual(lookups.map((l) => l.agentWithheld), [undefined, undefined, undefined, undefined, true]);
+    assert.deepEqual(lookups.map((l) => 'agentWithheld' in l), [false, false, false, false, true]);
+    assert.equal(lookups[4].result.userAgent, undefined);
+    assert.deepEqual(o.agents, [crawler(1), crawler(2), crawler(3), crawler(4), null]);
+    assert.deepEqual(lookups.map((l) => l.blocked), [true, true, true, true, false]);
+
+    // An agent already claimed is still sent.
+    assert.equal('agentWithheld' in await c.evaluate(request({ 'user-agent': crawler(1) })), false);
+});
+
+test('an agent cut before the crawler\'s name is withheld, and judged as one naming none', async () => {
+    const late = `${'x'.repeat(1100)} ${GOOGLEBOT}`;
+    // A verified bot address, which lets a request past the bound through but never one that named none.
+    const o = origin('verified', { verified: true });
+    const options = { allowBots: true, blockCondition: { isVpn: true } };
+    const lookup = await core(o, options).evaluate(request({ 'user-agent': late }));
+    assert.equal(lookup.agentWithheld, true);
+    assert.deepEqual(o.agents, [null]);
+
+    // Cut, but the name survives the cut: sent, so not withheld.
+    const early = `${GOOGLEBOT} ${'x'.repeat(1100)}`;
+    const sent = origin('verified');
+    const kept = await core(sent, { allowBots: true }).evaluate(request({ 'user-agent': early }));
+    assert.equal('agentWithheld' in kept, false);
+    assert.deepEqual(sent.agents, [early.slice(0, 1024)]);
+});
+
+test('a failed lookup says an agent was withheld too', async () => {
+    const fetch = async () => new Response('{"error":"no"}', { status: 400 });
+    const client = new VPNDetection({ apiKey: 'k', fetch: fetch, cache: false });
+    const c = createCore({ client: client, allowBots: true }, selectors.defaultIpSelector, selectors.userAgentSelector);
+    const lookups = [];
+    for (let n = 1; n <= MAX_AGENTS_PER_ADDRESS + 1; n++) {
+        lookups.push(await c.evaluate(request({ 'user-agent': crawler(n) })));
+    }
+    const late = await c.evaluate(request({ 'user-agent': `${'x'.repeat(1100)} ${GOOGLEBOT}` }));
+    assert.ok([...lookups, late].every((l) => l.error?.kind === 'bad_request'));
+    assert.deepEqual(lookups.map((l) => l.agentWithheld), [undefined, undefined, undefined, undefined, true]);
+    assert.equal(late.agentWithheld, true);
+});
+
+test('nothing is said to be withheld from a request that named no crawler, a private address or allowBots off', async () => {
+    const late = `${'x'.repeat(1100)} ${GOOGLEBOT}`;
+    const c = core(origin('verified'), { allowBots: true });
+    for (const agent of [CHROME, `${CHROME} ${'x'.repeat(1100)}`, '', undefined]) {
+        const lookup = await c.evaluate(request({ 'user-agent': agent }));
+        assert.equal('agentWithheld' in lookup, false, String(agent).slice(0, 40));
+    }
+    for (const agent of [GOOGLEBOT, late]) {
+        const local = await core(origin('verified'), { allowBots: true }).evaluate(request({ 'user-agent': agent }, '10.0.0.1'));
+        assert.equal('agentWithheld' in local, false);
+        const off = await core(origin('verified')).evaluate(request({ 'user-agent': agent }));
+        assert.equal('agentWithheld' in off, false);
+    }
+});
+
 test('allowBots is checked when the middleware is built', () => {
     const o = origin('verified');
     assert.throws(() => createCore({ client: o.client, allowBots: true }, selectors.defaultIpSelector),

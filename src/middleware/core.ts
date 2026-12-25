@@ -63,6 +63,14 @@ export interface Lookup {
     error?: VPNDetectionError;
     /** Whether the condition matched. Always false when no condition was configured. */
     blocked: boolean;
+    /**
+     * `true` when `allowBots` is on, the client address is public and the request's `User-Agent` named a
+     * crawler, but the lookup went without it: the address was already past {@link MAX_AGENTS_PER_ADDRESS}
+     * crawler agents this hour, or the crawler's name came after the 1,024 bytes an agent is cut to. Left
+     * out otherwise. Check it before reading a missing `result.userAgent` as your plan not serving a
+     * verdict, since here none was asked for.
+     */
+    agentWithheld?: boolean;
 }
 
 /** What to do when a condition names a member the plan does not serve. */
@@ -246,8 +254,10 @@ export function createCore<Req>(
 
             // Only for a public address: no other is sent an agent that could earn a verdict.
             const address = publicAddress(ip);
-            const claim = address === undefined ? undefined : agents?.claim(address, userAgent!(request));
+            const found = address === undefined ? undefined : agents?.claim(address, userAgent!(request));
+            const claim = found === 'cut-off' ? undefined : found;
             const agent = claim?.agent;
+            const withheld = found !== undefined && agent === undefined ? { agentWithheld: true } : undefined;
             let result: Result;
             try {
                 result = await client.lookup(ip, agent === undefined ? lookupOptions : { ...lookupOptions, userAgent: agent });
@@ -275,7 +285,7 @@ export function createCore<Req>(
                             + '(logged at most once a minute).');
                         break;
                 }
-                return { ip: ip, error: error, blocked: options.failClosed === true };
+                return { ip: ip, error: error, blocked: options.failClosed === true, ...withheld };
             }
             if (condition !== undefined) {
                 // A request that sent no agent has no verdict to lack, whatever the plan serves.
@@ -295,6 +305,7 @@ export function createCore<Req>(
                 ip: ip,
                 result: result,
                 blocked: condition !== undefined && !verified && matchesCondition(condition, result),
+                ...withheld,
             };
         },
     };
@@ -380,13 +391,20 @@ function crawlerAgents() {
         sizeCalculation: (list) => list.reduce((n, a) => n + a.length, 0) || 1,
     });
     return {
-        /** What this request's agent comes to, or `undefined` when it names no crawler. */
-        claim: (ip: string, raw: string | undefined): CrawlerClaim | undefined => {
-            // Cut before anything reads it: a long one made the lookup's URL too long, and the request
-            // passed a condition that should have refused it.
-            const header = typeof raw === 'string' ? cutAgent(raw) : undefined;
-            if (header === undefined || header === '' || !namesCrawler(header)) {
+        /**
+         * What this request's agent comes to, or `undefined` when it names no crawler. `cut-off` is one
+         * whose crawler's name the cut lost: nothing is claimed, as for an agent naming none.
+         */
+        claim: (ip: string, raw: string | undefined): CrawlerClaim | 'cut-off' | undefined => {
+            if (typeof raw !== 'string') {
                 return undefined;
+            }
+            // Cut before it is sent or kept: a long one made the lookup's URL too long, and the request
+            // passed a condition that should have refused it.
+            const header = cutAgent(raw);
+            if (!namesCrawler(header)) {
+                // The whole agent is read only where the cut dropped some of it.
+                return header.length < raw.length && namesCrawler(raw) ? 'cut-off' : undefined;
             }
             const known = seen.get(ip) ?? [];
             if (known.includes(header)) {
