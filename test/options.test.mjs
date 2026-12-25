@@ -124,3 +124,18 @@ test('createCore alone warns of nothing, an adapter\'s key and a typo included',
         warn.mock.restore();
     }
 });
+
+// Such as a logger's method handed over without its logger. Through 6.3.0 it threw out of the build.
+test('an onWarn that throws does not stop the warning or the build', () => {
+    const error = mock.method(console, 'error', () => {});
+    try {
+        const onWarn = () => {
+            throw new TypeError('this is undefined');
+        };
+        warnUnknownOptions({ blockConditon: true, alow_bots: true, onWarn: onWarn });
+        assert.equal(error.mock.callCount(), 2);
+        assert.match(error.mock.calls[0].arguments[0], /unknown option "blockConditon"/);
+    } finally {
+        error.mock.restore();
+    }
+});

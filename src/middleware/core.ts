@@ -331,7 +331,8 @@ export function warnUnknownOptions(options: object, adapterOptions: readonly str
         : (message: string) => console.warn(message);
     for (const key of Object.keys(options)) {
         if (!names.includes(key)) {
-            warn(`vpndetection: unknown option ${JSON.stringify(key)}, which does nothing. `
+            // Through say: an onWarn that throws here would stop the app from starting.
+            say(warn, `vpndetection: unknown option ${JSON.stringify(key)}, which does nothing. `
                 + optionHint(key, names));
         }
     }
