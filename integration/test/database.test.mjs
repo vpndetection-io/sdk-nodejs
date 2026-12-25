@@ -26,15 +26,14 @@ const NO_KEY = skipFor(MAX_RUNG);
 // than failing as a missing method.
 const NO_TRANSFER = NO_KEY || needsVersion('1.2.0', 'download, downloadBytes and checksums');
 
-// The max organization licenses `cdn_ip` for license_type, and at ~10 KB it is
-// the only dataset small enough to move in CI. Named rather than discovered:
+// The dataset the suite moves. The max organization licenses `cdn_ip` for license_type. Named rather
+// than discovered:
 // `list` is the one endpoint whose payload does not match the schema this client
 // was generated from, so nothing here may be derived from it.
 const DATASET_ID = 'cdn_ip_v1';
 const FORMAT = 'csvgz';
-// 8 MiB against a ~10 KB dataset. Three orders of magnitude of headroom, so
-// tripping it means the suite is pointed somewhere unintended, which is exactly
-// when a transfer must not go ahead.
+// Past this the file is not moved: either the suite is pointed somewhere unintended or the dataset has
+// outgrown CI.
 const CEILING = 8 * 1024 * 1024;
 // A real catalog ID the max organization holds no license for.
 const UNLICENSED_ID = 'hosting_ip_v1';
