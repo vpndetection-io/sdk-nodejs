@@ -166,11 +166,17 @@ export function createCore<Req>(
     userAgent?: UserAgentSelector<Req>,
 ): Core<Req> {
     const condition = options.blockCondition;
-    if (condition !== undefined && constraintCount(condition) === 0) {
-        throw new Error(
-            'vpndetection: blockCondition constrains nothing, which would block every request. '
-            + 'A member set to false or null is ignored; state the positive signals you act on.',
-        );
+    if (condition !== undefined) {
+        // Each entry of a list is a condition of its own, since any one of them blocking is enough.
+        const entries = Array.isArray(condition) && condition.length > 0 ? condition : [condition];
+        const empty = entries.findIndex((one) => constraintCount(one) === 0);
+        if (empty !== -1) {
+            const name = entries === condition ? `blockCondition[${empty}]` : 'blockCondition';
+            throw new Error(
+                `vpndetection: ${name} constrains nothing, which would block every request. `
+                + 'A member set to false or null is ignored; state the positive signals you act on.',
+            );
+        }
     }
     checkBounds(condition);
     if (options.allowBots !== undefined && options.allowBots !== null && typeof options.allowBots !== 'boolean') {

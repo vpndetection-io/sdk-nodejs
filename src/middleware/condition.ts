@@ -52,10 +52,10 @@ type ConditionOn<T> = {
  * }
  * ```
  *
- * A list means OR, so any one of its entries blocking is enough. A member the
- * answer holds as a list matches when any one element does, every member of an
- * object term on the same element: `{ web: { port: 443 } }`,
- * `{ pubproxy: { protocols: 'socks5' } }`.
+ * A list means OR, so any one of its entries blocking is enough, and the middleware
+ * refuses an entry with nothing to match when it is built. A member the answer holds as
+ * a list matches when any one element does, every member of an object term on the same
+ * element: `{ web: { port: 443 } }`, `{ pubproxy: { protocols: 'socks5' } }`.
  */
 export type BlockCondition = ConditionOn<Omit<Result, 'raw'>>;
 
@@ -63,7 +63,9 @@ export type BlockCondition = ConditionOn<Omit<Result, 'raw'>>;
 export function matchesCondition(
     condition: BlockCondition | BlockCondition[], result: Result,
 ): boolean {
-    const any = Array.isArray(condition) ? condition : [condition];
+    // createCore refuses an entry that names nothing. One a direct caller passes is dropped, since it
+    // would match every answer.
+    const any = Array.isArray(condition) ? condition.filter((one) => constraintCount(one) > 0) : [condition];
     const answer = result as unknown as Record<string, unknown>;
     return any.some((one) => matchesObject(one as Record<string, unknown>, answer));
 }
@@ -212,7 +214,7 @@ function matchesValue(want: unknown, got: unknown): boolean {
         return got.some((el) => matchesValue(want, el));
     }
     if (Array.isArray(want)) {
-        return want.some((entry) => matchesValue(entry, got));
+        return want.some((entry) => constraintCount(entry) > 0 && matchesValue(entry, got));
     }
     if (isNumericBound(want)) {
         return matchesBound(want, got);
