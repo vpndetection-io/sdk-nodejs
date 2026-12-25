@@ -136,7 +136,7 @@ console.log(real.userAgent?.verdict, forged.userAgent?.verdict); // verified spo
 | Requests go out | through Node's own `fetch` | `fetch`: a function of yours, for a proxy or a test |
 | They go to | `https://api.vpndetection.io` | `baseUrl`, to rehearse a failure against a server of yours |
 
-They suit a worker. When a visitor is waiting, give that one call less: `client.lookup(ip, { timeoutMs: 1500, retries: 0 })`. The [packages for web frameworks](https://docs.vpndetection.io/sdks/frameworks?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) are that short by default. `lookupBatch` takes both options too, and `concurrency` with them. If all you want to know is whether an address is a private one, the package exports `isBogon(ip)`.
+They suit a worker. When a visitor is waiting, give that one call less: `client.lookup(ip, { timeoutMs: 1500, retries: 0 })`. The [packages for web frameworks](https://docs.vpndetection.io/sdks/frameworks?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs) are that short by default. `lookupBatch` takes both options too, and `concurrency` with them. If all you want to know is whether an address is a private one, the package exports `isBogon(ip)`. It answers `false` for text that is no address, `127.0.0.01` included, so don't let it alone decide which host names your server may fetch.
 
 ## Your quota, and your server's address
 
