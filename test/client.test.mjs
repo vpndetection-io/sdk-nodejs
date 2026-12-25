@@ -74,6 +74,26 @@ test('an address that is not a string is refused before any request', async () =
     assert.deepEqual([...batch.keys()], ['10.0.0.1']);
 });
 
+// Through 6.3.0 each was read as decimal and answered as a private address, where other systems read a
+// leading zero as octal or refuse it.
+test('an octet with a leading zero is no address', async () => {
+    let sent = 0;
+    const client = new VPNDetection({
+        fetch: async () => {
+            sent++;
+            return new Response('{}', { status: 500 });
+        },
+    });
+    for (const ip of ['010.0.0.1', '10.0.0.01', '127.0.0.001', '8.8.8.08', '00.0.0.0', '::ffff:010.0.0.1']) {
+        assert.equal(isBogon(ip), false, ip);
+        await assert.rejects(client.lookup(ip), { kind: 'bad_request', message: 'not a valid IP address' }, ip);
+    }
+    assert.equal(sent, 0);
+    for (const ip of ['10.0.0.1', '0.0.0.0', '10.100.200.205', '::ffff:10.0.0.1']) {
+        assert.equal(isBogon(ip), true, ip);
+    }
+});
+
 // A lone surrogate has no percent-encoding, so through 6.2.2 a lookup failed as a network error after two
 // retries with nothing sent, and a batch sent one on.
 test('an address holding a lone surrogate is refused before any request', async () => {

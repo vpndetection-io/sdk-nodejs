@@ -28,8 +28,7 @@ export function isBogon(ip: string): boolean {
 
 /**
  * Whether a string is an address in one of its usual spellings, with no zone: a dotted IPv4 address,
- * or IPv6 as the URL parser takes it. `isBogon` also reads an octet with any number of leading zeros as
- * one, at any length.
+ * or IPv6 as the URL parser takes it.
  */
 export function isWritten(ip: string): boolean {
     return ip.includes(':') ? v6Text(ip) !== undefined : DOTTED.test(ip);
@@ -235,7 +234,8 @@ function v6() {
 
 const MAX128 = (1n << 128n) - 1n;
 
-const DIGITS = /^[0-9]+$/;
+// Decimal with no leading zero, which some systems read as octal.
+const OCTET = /^(?:0|[1-9][0-9]{0,2})$/;
 
 function v4ToInt(ip: string): number | null {
     const p = ip.split('.');
@@ -244,8 +244,8 @@ function v4ToInt(ip: string): number | null {
     }
     let n = 0;
     for (const part of p) {
-        // Digits alone: `Number` also reads `0x0a`, `1e1` and a space or a newline around one.
-        const b = DIGITS.test(part) ? Number(part) : 256;
+        // By pattern: `Number` also reads `0x0a`, `1e1` and a space or a newline around digits.
+        const b = OCTET.test(part) ? Number(part) : 256;
         if (b > 255) {
             return null;
         }

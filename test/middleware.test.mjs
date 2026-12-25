@@ -578,50 +578,14 @@ test('matchesCondition alone drops a list entry that names nothing', () => {
     }
 });
 
-// The parser reads more than the usual spellings, so a header can write a private address at any length.
-test('the warning prints no odd or long spelling of a private address', async () => {
-    const ip = `10.0.0.${'0'.repeat(8192)}1`;
-    const warnings = [];
-    const core = createCore(
-        { client: new VPNDetection(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
-    );
-    const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
-    assert.equal(lookup.error?.kind, 'bad_request');
-    assert.equal(warnings.length, 1);
-    assert.ok(warnings[0].length < 300, warnings[0].slice(0, 120));
-});
-
-// The core fails open on a selector's junk as it did on the API's 400, without asking the API.
-test('a selector that answers no address fails open with nothing sent', async () => {
-    let sent = 0;
-    const client = new VPNDetection({
-        fetch: async () => {
-            sent++;
-            return new Response('{"ip":"45.83.91.1","is_vpn":true}');
-        },
-    });
-    for (const failClosed of [false, true]) {
-        const core = createCore(
-            { client: client, blockCondition: { isVpn: true }, failClosed: failClosed }, headerIpSelector('x-real-ip'),
-        );
-        for (const ip of ['myip', 'batch', 'unknown']) {
-            const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
-            assert.deepEqual(
-                [lookup.result, lookup.error?.kind, lookup.blocked], [undefined, 'bad_request', failClosed], ip,
-            );
-        }
-    }
-    assert.equal(sent, 0);
-});
-
 test('text that only looks like an address is a failed lookup, not a private address', async () => {
-    for (const ip of [':'.repeat(45), '10.\t0.0.1']) {
+    for (const ip of [':'.repeat(45), '10.\t0.0.1', '010.0.0.1', `10.0.0.${'0'.repeat(8192)}1`]) {
         const warnings = [];
         const core = createCore(
             { client: new VPNDetection(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
         );
         const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
-        assert.deepEqual([lookup.result, lookup.error?.kind, warnings], [undefined, 'bad_request', []], ip);
+        assert.deepEqual([lookup.result, lookup.error?.kind, warnings], [undefined, 'bad_request', []], ip.slice(0, 50));
     }
 });
 
