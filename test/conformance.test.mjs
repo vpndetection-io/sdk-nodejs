@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 
 import {
@@ -574,4 +575,56 @@ test('a zoned public address is still sent as passed', async () => {
     const stub = stubFetch({ [zoned]: { body: { ip: zoned } } });
     assert.equal((await new VPNDetection({ fetch: stub.fetch }).lookup(zoned)).ip, zoned);
     assert.equal(stub.calls.length, 1);
+});
+
+// A local origin answering every request alike, so each answer below is a real response.
+async function origin(t, status, headers, body) {
+    const o = { sent: 0, baseUrl: '' };
+    const server = createServer((req, res) => {
+        o.sent++;
+        res.writeHead(status, headers).end(body);
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    t.after(() => {
+        server.close();
+        server.closeAllConnections();
+    });
+    o.baseUrl = `http://127.0.0.1:${server.address().port}`;
+    return o;
+}
+
+// `wait` and `backoff` are retried, each after the client's own second of backoff, and `quota` is not.
+test('each Retry-After value of the corpus is waited, backed off or read as a spent quota', async (t) => {
+    const { status, body, cases } = data.retryAfter;
+    await Promise.all(cases.map(async ({ value, expect }) => {
+        const o = await origin(t, status, { 'retry-after': value }, JSON.stringify(body));
+        const client = new VPNDetection({ baseUrl: o.baseUrl, retries: 1, cache: false });
+        const started = Date.now();
+        const err = await client.lookup('8.8.8.8').then(() => undefined, (e) => e);
+        const took = Date.now() - started;
+        const want = expect === 'quota' ? ['quota_exceeded', 1] : ['rate_limited', 2];
+        assert.deepEqual([err?.kind, o.sent], want, `retryAfter/${value}: want ${expect}`);
+        assert.ok(took < 10_000, `retryAfter/${value}: took ${took} ms`);
+    }));
+});
+
+test('each unreadable 200 of the corpus is a retryable server_error, and each control is an answer', async (t) => {
+    const { status, expect, controls, cases } = data.unreadable;
+    const answer = async (text) => {
+        const o = await origin(t, status, { 'content-type': 'application/json' }, text);
+        const client = new VPNDetection({ baseUrl: o.baseUrl, retries: 0, cache: false });
+        return client.lookup('8.8.8.8').then((result) => ({ result: result }), (error) => ({ error: error }));
+    };
+    for (const c of controls) {
+        const { result, error } = await answer(c.text);
+        assert.equal(result?.ip, '8.8.8.8', `unreadable/${c.name}: ${error}`);
+    }
+    const wrong = [];
+    for (const c of cases) {
+        const { error } = await answer(c.text);
+        if (error?.kind !== expect.kind || error.retryable !== expect.retryable || error.status !== status) {
+            wrong.push(`unreadable/${c.name}: ${error === undefined ? 'answered' : error.kind}, want ${expect.kind}`);
+        }
+    }
+    assert.deepEqual(wrong, []);
 });
