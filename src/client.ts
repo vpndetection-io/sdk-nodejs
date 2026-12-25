@@ -16,7 +16,7 @@ import type {
     ListDatabasesResponses, ListDownloadsResponses, LookupResponse, BatchLookupResponse,
 } from './generated/types.gen.js';
 
-import { bogonResult, canonical, isBogon, unmapped, wireAddress } from './bogon.js';
+import { bogonResult, canonical, isBogon, isWritten, unmapped, unzoned, wireAddress } from './bogon.js';
 import { loadNodeBuiltin } from './builtin.js';
 import { CappedAnswerError, errorFromEntry, errorFromResponse, VPNDetectionError } from './errors.js';
 import { OauthApi } from './oauth.js';
@@ -245,7 +245,8 @@ export class VPNDetection {
      * in its canonical text (RFC 5952), so every spelling of one address is one cache entry and
      * one request. An IPv6 address with a zone (`fe80::1%eth0`) is judged without it, and a bogon's
      * answer names it as passed, zone included. A bogon's answer carries no `userAgent`. An `ip`
-     * that is not a string, or holds a lone surrogate, is refused as `bad_request` before any request.
+     * that is no IPv4 or IPv6 address is refused as `bad_request` before any request, its message
+     * starting `not a valid IP address`, and so is one that is not a string or holds a lone surrogate.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         checkAddress(ip);
@@ -254,6 +255,11 @@ export class VPNDetection {
         checkRetries(options.retries);
         const agent = checkUserAgent(options.userAgent);
         const carried = unmapped(ip);
+        // The address is a path of its own on the API, where `myip` answers for the caller's own, so text
+        // that is no address is never sent. The message holds none of it: a visitor may have written it.
+        if (!isWritten(unzoned(carried))) {
+            throw new VPNDetectionError('bad_request', 'not a valid IP address');
+        }
         if (isBogon(carried)) {
             return bogonResult(carried);
         }

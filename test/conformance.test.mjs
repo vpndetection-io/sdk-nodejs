@@ -543,3 +543,35 @@ test('a closed vocabulary hands back a value it was not built with', async () =>
         }
     }
 });
+
+// The address is a path of its own on the API, so through 6.3.0 `lookup('myip')` answered for the
+// caller's own address.
+test('lookup refuses text that is no IP address, with nothing sent', async () => {
+    const want = data.notAddresses.expect;
+    const stub = stubFetch({});
+    const c = new VPNDetection({ fetch: stub.fetch });
+    for (const text of data.notAddresses.texts) {
+        const err = await c.lookup(text).then(() => undefined, (e) => e);
+        assert.ok(err instanceof VPNDetectionError, `${JSON.stringify(text)} was answered`);
+        assert.deepEqual([err.kind, err.retryable, err.status], [want.kind, want.retryable, undefined], text);
+        // The whole message, so none of the caller's text is in it.
+        assert.equal(err.message, want.message, JSON.stringify(text));
+    }
+    assert.equal(stub.calls.length, want.requests);
+});
+
+// A batch has no address in its path, so such an entry is sent and comes back with the API's error.
+test('a batch still sends an entry that is no address, and keys its error under it', async () => {
+    const stub = stubFetch({});
+    const out = await new VPNDetection({ fetch: stub.fetch }).lookupBatch(['myip', 'example.com']);
+    assert.deepEqual([...out.keys()], ['myip', 'example.com']);
+    assert.deepEqual([...out.values()].map((e) => [e.kind, e.status]), [['bad_request', 400], ['bad_request', 400]]);
+    assert.equal(stub.calls.length, 1);
+});
+
+test('a zoned public address is still sent as passed', async () => {
+    const zoned = '2606:4700:4700::1111%eth0';
+    const stub = stubFetch({ [zoned]: { body: { ip: zoned } } });
+    assert.equal((await new VPNDetection({ fetch: stub.fetch }).lookup(zoned)).ip, zoned);
+    assert.equal(stub.calls.length, 1);
+});

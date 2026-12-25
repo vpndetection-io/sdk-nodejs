@@ -123,15 +123,18 @@ test('a bogon is answered locally, naming the address as it came', async () => {
     assert.deepEqual(o.seen, []);
 });
 
-// What is no address is sent as it came and fails as it did, never read as an address it is not.
-test('a string that is no IPv6 address is sent as given', async () => {
+// What is no address is never read as one it is not, and never sent. A zoned public address is one, sent
+// as passed.
+test('a string that is no IPv6 address is refused, and a zoned one is sent as given', async () => {
     const o = origin();
     const client = o.client({ cache: false });
-    const odd = ['2606:4700::1::2', '2001:db8::g', '12345::1', '1:2:3:4:5:6:7:8:9', '::1.2.3', '2606:4700::1A%eth0', ' 2001:db8::1'];
+    const odd = ['2606:4700::1::2', '2001:db8::g', '12345::1', '1:2:3:4:5:6:7:8:9', '::1.2.3', ' 2001:db8::1'];
     for (const ip of odd) {
-        await client.lookup(ip);
+        await assert.rejects(client.lookup(ip), { kind: 'bad_request', message: 'not a valid IP address' }, ip);
     }
-    assert.deepEqual(o.seen.map((r) => r.ip), odd);
+    assert.deepEqual(o.seen, []);
+    await client.lookup('2606:4700::1A%eth0');
+    assert.deepEqual(o.seen.map((r) => r.ip), ['2606:4700::1A%eth0']);
 });
 
 test('the spellings of one address share one bound of crawler agents', async () => {

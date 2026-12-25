@@ -301,15 +301,20 @@ test('a new zone on an address that spent its four agents earns no more', async 
     }
 });
 
-test('text that is no address fails its lookup as before, open or closed as configured', async () => {
-    const fetch = async () => new Response('{"error":"not a valid IP address"}', {
-        status: 400, headers: { 'content-type': 'application/json' },
-    });
+test('text that is no address fails its lookup, open or closed as configured, with nothing sent', async () => {
+    let sent = 0;
+    const fetch = async () => {
+        sent++;
+        return new Response('{"error":"not a valid IP address"}', {
+            status: 400, headers: { 'content-type': 'application/json' },
+        });
+    };
     for (const failClosed of [false, true]) {
         const client = new VPNDetection({ fetch: fetch, cache: false });
         const c = createCore({ client: client, allowBots: true, failClosed: failClosed, onWarn: () => {} },
             selectors.headerIpSelector('x-real-ip'), selectors.userAgentSelector);
         const { error, blocked } = await c.evaluate(request({ 'x-real-ip': 'z'.repeat(8192) }));
-        assert.deepEqual([error?.kind, error?.status, blocked], ['bad_request', 400, failClosed]);
+        assert.deepEqual([error?.kind, error?.status, blocked], ['bad_request', undefined, failClosed]);
     }
+    assert.equal(sent, 0);
 });

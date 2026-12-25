@@ -101,9 +101,9 @@ test('an address holding a lone surrogate is refused before any request', async 
         }
     }
     assert.deepEqual(sent, []);
-    // A surrogate pair is one character: the API is asked about it.
-    const paired = `8.8.8.8${String.fromCodePoint(0x1f916)}`;
-    await assert.rejects(client.lookup(paired), { kind: 'bad_request', message: 'not a valid IP address' });
+    // A surrogate pair is one character: the API is asked about a zoned address whose zone holds one.
+    const paired = `2606:4700:4700::1111%${String.fromCodePoint(0x1f916)}`;
+    await assert.rejects(client.lookup(paired), { kind: 'bad_request', status: 400 });
     assert.equal(decodeURIComponent(sent[0]), `/${paired}`);
 });
 
