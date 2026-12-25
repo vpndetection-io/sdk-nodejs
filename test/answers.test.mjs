@@ -605,9 +605,17 @@ test('each checked member list is every required member of its generated type', 
             .filter((m) => !/\| null;$/.test(m[2])).map((m) => m[1]).sort();
     };
     assert.deepEqual([...shapes.LOOKUP_MEMBERS].sort(), required('LookupResponse'));
-    // `is_vpn` is optional in the spec, and still never null where it is sent.
-    assert.deepEqual([...shapes.LOOKUP_NOT_NULL], ['is_vpn']);
-    assert.ok(!required('LookupResponse').includes('is_vpn'));
+    // A null is refused anywhere in a lookup answer, which holds only while no lookup schema has a nullable
+    // member.
+    const lookupSchemas = [
+        'LookupResponse', 'VpnDetail', 'ClassDetail', 'ProxyDetail', 'IspproxyDetail', 'PubproxyDetail', 'CarrierDetail',
+        'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'WebDetail', 'DnsResolverDetail', 'BitTorrentDetail',
+        'BotDetail', 'UserAgentVerdict', 'Location', 'Asn', 'Company', 'AbuseContact',
+    ];
+    for (const name of lookupSchemas) {
+        const block = types.split(`export type ${name} = {\n`)[1].split('\n};')[0];
+        assert.doesNotMatch(block, /\| null;$/m, name);
+    }
     assert.deepEqual([...shapes.BATCH_MEMBERS].sort(), required('BatchLookupResponse'));
     assert.deepEqual([...shapes.BATCH_ERROR_MEMBERS].sort(), required('BatchLookupError'));
     assert.deepEqual([...shapes.ENTITLEMENT_MEMBERS].sort(), required('Entitlement'));
