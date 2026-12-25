@@ -26,10 +26,9 @@ const NO_KEY = skipFor(MAX_RUNG);
 // than failing as a missing method.
 const NO_TRANSFER = NO_KEY || needsVersion('1.2.0', 'download, downloadBytes and checksums');
 
-// The dataset the suite moves. The max organization licenses `cdn_ip` for license_type. Named rather
-// than discovered:
-// `list` is the one endpoint whose payload does not match the schema this client
-// was generated from, so nothing here may be derived from it.
+// The dataset the suite moves, which the max organization licenses for license_type. Named rather than
+// discovered: `list` is the one endpoint whose payload does not match the schema this client was generated
+// from, so nothing here may be derived from it.
 const DATASET_ID = 'cdn_ip_v1';
 const FORMAT = 'csvgz';
 // Past this the file is not moved: either the suite is pointed somewhere unintended or the dataset has
