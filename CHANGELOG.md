@@ -2,6 +2,22 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.4.0 - 2026-12-25
+
+### Features
+
+- Middleware: say when a crawler's agent was withheld from the lookup ([`73f68ed`](https://github.com/vpndetection-io/sdk-nodejs/commit/73f68ede91a13810ba234e645e7e336af123296f))
+
+### Fixes
+
+- Middleware: refuse a condition entry that names nothing ([`f172ea1`](https://github.com/vpndetection-io/sdk-nodejs/commit/f172ea17cff2f0f5556790ad4f6b27e796f59795))
+- Refuse text that is no IP address in lookup, with nothing sent ([`a50b114`](https://github.com/vpndetection-io/sdk-nodejs/commit/a50b114e6dd482471fbacc4a8bd13d306728d0a8))
+- Read an octet with a leading zero as no address ([`44e3eba`](https://github.com/vpndetection-io/sdk-nodejs/commit/44e3eba4ced3e17bccb3fbf12b931c3b076b26da))
+- Keep the signed download link out of a download's errors ([`260c867`](https://github.com/vpndetection-io/sdk-nodejs/commit/260c867b5d1fb8a2b63e4d9e49dee29275807706))
+- Refuse a null detail, list or string in a lookup answer ([`95d7857`](https://github.com/vpndetection-io/sdk-nodejs/commit/95d7857fce02d32664e550532578b9d6984a0641))
+- Middleware: an onWarn that throws no longer stops the app on a misspelled option ([`fb94b29`](https://github.com/vpndetection-io/sdk-nodejs/commit/fb94b292f42547bfba21f03492da3010c20bbb16))
+- Middleware: recognize seven more crawlers ([`3f6784f`](https://github.com/vpndetection-io/sdk-nodejs/commit/3f6784fbf04fca132bdcfbd500b9579af866ca77))
+
 ## 6.3.0 - 2026-12-24
 
 ### Features
