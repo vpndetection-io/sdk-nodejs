@@ -167,6 +167,8 @@ test('a user agent that is not a string is refused before anything is sent', asy
         () => client.myIp({ userAgent: {} }),
         () => client.lookupBatch(['66.249.66.1'], { userAgents: { '66.249.66.1': 5 } }),
         () => client.lookupBatch(['66.249.66.1'], { userAgents: 'Googlebot' }),
+        // `String` cannot read a key with no prototype.
+        () => client.lookupBatch(['66.249.66.1'], { userAgents: new Map([[Object.create(null), 'curl/8']]) }),
     ]) {
         await assert.rejects(call, (err) => err.kind === 'bad_request');
     }
