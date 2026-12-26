@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.4.1 - 2026-12-26
+
+### Fixes
+
+- Middleware: recognize 8 more crawlers ([`4019e69`](https://github.com/vpndetection-io/sdk-nodejs/commit/4019e6971ea8433d65c2a90d81c15bd2ffe9a9e4))
+- Refuse a userAgents key that cannot be read, not a TypeError ([`602ea16`](https://github.com/vpndetection-io/sdk-nodejs/commit/602ea16966f4f3998b476cf3ee4c306d76433ca7))
+- Refuse a null in database metadata ([`603a814`](https://github.com/vpndetection-io/sdk-nodejs/commit/603a814aeb18ec0a29c2702569a4022a23a2b1c5))
+
 ## 6.4.0 - 2026-12-25
 
 ### Features
