@@ -264,6 +264,13 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'a size of "760"': [meta, { ...metadata, size: { csvgz: '760' } }],
         'a column name of 1': [meta, { ...metadata, schema: { csvgz: [{ name: 1, type: 'string' }] } }],
         'a null sample row': [meta, { ...metadata, sample: { csvgz: [null] } }],
+        // The spec makes no member of a metadata document nullable.
+        'a null update_freq': [meta, { ...metadata, update_freq: null }],
+        'a null size': [meta, { ...metadata, size: null }],
+        'a null sample': [meta, { ...metadata, sample: null }],
+        'a null sample_size': [meta, { ...metadata, sample_size: null }],
+        'a null sample_entries': [meta, { ...metadata, sample_entries: null }],
+        'a null column description': [meta, { ...metadata, schema: { csvgz: [{ name: 'ip', type: 'string', description: null }] } }],
         'an md5 of 7': [(c) => c.database.checksums('vpn_ip_v1', 'csvgz'),
             { id: 'vpn_ip_v1', format: 'csvgz', checksums: { md5: 7, sha1: 's', sha256: 's', sha512: 's' } }],
         'bytes of "760"': [(c) => c.database.downloads(), { downloads: [{ ...download, bytes: '760' }] }],
@@ -605,14 +612,15 @@ test('each checked member list is every required member of its generated type', 
             .filter((m) => !/\| null;$/.test(m[2])).map((m) => m[1]).sort();
     };
     assert.deepEqual([...shapes.LOOKUP_MEMBERS].sort(), required('LookupResponse'));
-    // A null is refused anywhere in a lookup answer, which holds only while no lookup schema has a nullable
-    // member.
-    const lookupSchemas = [
+    // A null is refused anywhere in a lookup answer and in a metadata document, which holds only while none of
+    // their schemas has a nullable member.
+    const neverNullSchemas = [
+        'DatabaseMetadata', 'DatabaseMetadataColumn',
         'LookupResponse', 'VpnDetail', 'ClassDetail', 'ProxyDetail', 'IspproxyDetail', 'PubproxyDetail', 'CarrierDetail',
         'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'WebDetail', 'DnsResolverDetail', 'BitTorrentDetail',
         'BotDetail', 'UserAgentVerdict', 'Location', 'Asn', 'Company', 'AbuseContact',
     ];
-    for (const name of lookupSchemas) {
+    for (const name of neverNullSchemas) {
         const block = types.split(`export type ${name} = {\n`)[1].split('\n};')[0];
         assert.doesNotMatch(block, /\| null;$/m, name);
     }

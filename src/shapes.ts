@@ -220,13 +220,13 @@ function typed(
     });
 }
 
-// The spec makes no member of a lookup answer nullable, at any depth, so a member may be left out and is
-// never null: through 6.3.0 a null detail object, list or string came back as served.
-function looked(value: unknown, required: readonly string[], types: Record<string, Kind>): value is Record<string, unknown> {
+// The spec makes no member of a lookup answer or of a database's metadata nullable, at any depth, so a member
+// may be left out and is never null.
+function neverNull(value: unknown, required: readonly string[], types: Record<string, Kind>): value is Record<string, unknown> {
     return typed(value, required, types, Object.keys(types));
 }
 
-/** A member of a lookup answer: absent, or valid. */
+/** A member that is never null: absent, or valid. */
 function absentOr(value: unknown, valid: (value: unknown) => boolean): boolean {
     return value === undefined || valid(value);
 }
@@ -270,14 +270,14 @@ const SHARED: [string, readonly string[], Record<string, Kind>][] = [
 ];
 
 export function isLookup(data: unknown): boolean {
-    return looked(data, LOOKUP_MEMBERS, LOOKUP_TYPES)
-        && DETAILS.every(([member, types]) => absentOr(data[member], (detail) => looked(detail, [], types)))
+    return neverNull(data, LOOKUP_MEMBERS, LOOKUP_TYPES)
+        && DETAILS.every(([member, types]) => absentOr(data[member], (detail) => neverNull(detail, [], types)))
         && absentOr(data['pubproxy'], (pubproxy) => lists(pubproxy, 'protocols', isString))
         && absentOr(data['bittorrent'], (bittorrent) => lists(bittorrent, 'clients', isString))
         && absentOr(data['bot'], (bot) => lists(bot, 'agents', isString) && lists(bot, 'categories', isString))
-        && absentOr(data['web'], (web) => every(web, (row) => looked(row, WEB_DETAIL_MEMBERS, WEB_DETAIL_TYPES)))
-        && absentOr(data['user_agent'], (verdict) => looked(verdict, USER_AGENT_MEMBERS, USER_AGENT_TYPES))
-        && SHARED.every(([member, required, types]) => absentOr(data[member], (o) => looked(o, required, types)));
+        && absentOr(data['web'], (web) => every(web, (row) => neverNull(row, WEB_DETAIL_MEMBERS, WEB_DETAIL_TYPES)))
+        && absentOr(data['user_agent'], (verdict) => neverNull(verdict, USER_AGENT_MEMBERS, USER_AGENT_TYPES))
+        && SHARED.every(([member, required, types]) => absentOr(data[member], (o) => neverNull(o, required, types)));
 }
 
 /** Both maps present. An entry in either is judged on its own, as that address's answer. */
@@ -312,13 +312,13 @@ export function isDatabaseList(data: unknown): boolean {
 }
 
 export function isDatabaseMetadata(data: unknown): boolean {
-    return typed(data, DATABASE_METADATA_MEMBERS, DATABASE_METADATA_TYPES)
-        && values(data['schema'], (columns) => every(columns, (c) => typed(
+    return neverNull(data, DATABASE_METADATA_MEMBERS, DATABASE_METADATA_TYPES)
+        && values(data['schema'], (columns) => every(columns, (c) => neverNull(
             c, DATABASE_METADATA_COLUMN_MEMBERS, DATABASE_METADATA_COLUMN_TYPES,
         )))
-        && optional(data['size'], (size) => values(size, Number.isInteger))
-        && optional(data['sample'], (sample) => values(sample, (rows) => every(rows, isObject)))
-        && optional(data['sample_size'], (size) => values(size, Number.isInteger));
+        && absentOr(data['size'], (size) => values(size, Number.isInteger))
+        && absentOr(data['sample'], (sample) => values(sample, (rows) => every(rows, isObject)))
+        && absentOr(data['sample_size'], (size) => values(size, Number.isInteger));
 }
 
 export function isChecksumsResponse(data: unknown): boolean {
