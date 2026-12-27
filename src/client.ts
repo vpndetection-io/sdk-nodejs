@@ -198,6 +198,10 @@ export class VPNDetection {
         this.cache = options.cache === false ? null : new LRUCache<string, Result, () => Promise<Result>>({
             max: Math.min(checkCacheOption('max', options.cache?.max) ?? 10_000, CACHE_HELD_MAX),
             ttl: ttlMs,
+            // The clock is read on every look-up of an entry. By default lru-cache holds it for a
+            // millisecond and lets a timer clear it, and a Cloudflare Worker drops that timer when its
+            // request ends first, so nothing expired after that.
+            ttlResolution: 0,
             // Concurrent misses for one key share one request: every
             // `fetch()` while it is in flight gets the same promise, and a
             // failure rejects them all and is cached for none.

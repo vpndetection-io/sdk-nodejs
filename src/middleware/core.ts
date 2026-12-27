@@ -388,6 +388,8 @@ function crawlerAgents() {
     const seen = new LRUCache<string, string[]>({
         max: 10_000,
         ttl: AGENTS_TTL_MS,
+        // As the client's cache: a clock held for a timer that never runs would keep the hour from ending.
+        ttlResolution: 0,
         maxSize: 4_000_000,
         sizeCalculation: (list) => list.reduce((n, a) => n + a.length, 0) || 1,
     });
