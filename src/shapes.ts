@@ -243,11 +243,6 @@ function values(value: unknown, valid: (entry: unknown) => boolean): boolean {
     return isObject(value) && Object.values(value).every(valid);
 }
 
-/** An optional member: absent or null, or valid. */
-function optional(value: unknown, valid: (value: unknown) => boolean): boolean {
-    return value === undefined || value === null || valid(value);
-}
-
 function lists(value: unknown, member: string, valid: (entry: unknown) => boolean): boolean {
     return absentOr((value as Record<string, unknown>)[member], (list) => every(list, valid));
 }
@@ -298,9 +293,9 @@ export function isEntitlement(data: unknown): boolean {
 }
 
 function isVersion(version: unknown): boolean {
-    return typed(version, DATABASE_VERSION_MEMBERS, DATABASE_VERSION_TYPES)
+    return typed(version, DATABASE_VERSION_MEMBERS, DATABASE_VERSION_TYPES, ['summary', 'sample_formats'])
         && every(version['formats'], (f) => typed(f, DATABASE_FORMAT_SIZE_MEMBERS, DATABASE_FORMAT_SIZE_TYPES))
-        && optional(version['sample_formats'], (formats) => every(formats, isString));
+        && absentOr(version['sample_formats'], (formats) => every(formats, isString));
 }
 
 function isDatabase(entry: unknown): boolean {

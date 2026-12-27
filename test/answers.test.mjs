@@ -264,6 +264,9 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'a size of "760"': [meta, { ...metadata, size: { csvgz: '760' } }],
         'a column name of 1': [meta, { ...metadata, schema: { csvgz: [{ name: 1, type: 'string' }] } }],
         'a null sample row': [meta, { ...metadata, sample: { csvgz: [null] } }],
+        // Nor a version's summary or sample formats in a listing.
+        'a null version summary': [list, { databases: [{ ...database, versions: [{ ...version, summary: null }] }] }],
+        'null sample_formats': [list, { databases: [{ ...database, versions: [{ ...version, sample_formats: null }] }] }],
         // The spec makes no member of a metadata document nullable.
         'a null update_freq': [meta, { ...metadata, update_freq: null }],
         'a null size': [meta, { ...metadata, size: null }],
