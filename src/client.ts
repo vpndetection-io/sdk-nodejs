@@ -25,7 +25,7 @@ import {
     isLookup,
 } from './shapes.js';
 import {
-    asError, checkConcurrency, checkRetries, checkTimeout, deadline, portableClient, readable, unwrap,
+    asError, checkBaseUrl, checkConcurrency, checkRetries, checkTimeout, deadline, portableClient, readable, unwrap,
     withRetry,
 } from './transport.js';
 import { DATABASE_FORMATS, toResult, type Result } from './types.js';
@@ -100,6 +100,10 @@ export interface Options {
      * answers more fields. A batch needs a key on a paid plan.
      */
     apiKey?: string;
+    /**
+     * Default `https://api.vpndetection.io`. A user and password in it are refused where `fetch` cannot
+     * send them, as on Node.js and in a browser, and are left out of `oauth.authorizationUrl` elsewhere.
+     */
     baseUrl?: string;
     /** Pass `false` to disable caching. */
     cache?: CacheOptions | false;
@@ -190,7 +194,7 @@ export class VPNDetection {
         this.client = portableClient(createConfig({
             // Every path appended starts with a slash, and a second one is another
             // path, which the API answers with a redirect.
-            baseUrl: (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, ''),
+            baseUrl: checkBaseUrl((options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '')),
             ...(apiKey === undefined ? {} : { auth: bearerOnly(apiKey) }),
             fetch: fetchImpl,
         }));
