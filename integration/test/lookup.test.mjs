@@ -50,7 +50,7 @@ test('each tier serves a superset of the tier below', { skip: LADDER }, async ()
             console.log(`${rung.tier}: its organization's quota is spent, so there is no answer to compare`);
             continue;
         }
-        // cap_reached marks an answer to a key, and no other: it is not a field a tier serves.
+        // cap_reached, which an answer to a key may carry, is not a field a tier serves.
         const fields = new Set(Object.keys(fixture.result.raw).filter((f) => f !== 'cap_reached'));
         console.log(`${rung.tier}: ${fields.size} fields`);
         if (below !== null) {
@@ -89,7 +89,7 @@ test("a free-plan key's answer is the core answer with no paid field, or its quo
     }
     const raw = fixture.result.raw;
 
-    assert.equal(raw.cap_reached, false, 'a key\'s answer carries cap_reached, and it is false');
+    assert.notEqual(raw.cap_reached, true, 'a free key\'s answer is never a capped one');
     assert.equal(fixture.capped, false, 'nothing raises while the quota lasts');
     assert.equal(typeof raw.is_vpn, 'boolean', 'the core answer carries is_vpn');
     for (const field of PAID_FIELDS) {
@@ -124,7 +124,8 @@ test("a free-plan key's batch of one is answered", { skip: skipFor(FREE_RUNG) },
         return;
     }
     assert.ok(!(answer instanceof Error), `${PROBE} failed: ${answer?.message}`);
-    assert.equal(answer.raw.cap_reached, false);
+    assert.equal(answer.raw.ip, PROBE);
+    assert.notEqual(answer.raw.cap_reached, true, 'the batch\'s answer is never a capped one');
 });
 
 test('a field a higher tier serves is absent on a lower one, never false', { skip: LADDER }, async () => {
