@@ -888,3 +888,24 @@ test('a skip or an ipSelector that is no function is refused at construction', a
     const core = createCore({ client: clientServing(FREE), skip: null, ipSelector: null }, defaultIpSelector);
     assert.equal((await core.evaluate(req())).blocked, false);
 });
+
+// A zone is any text a visitor writes and is sent with its address, so a 404 to one says nothing about the base URL.
+test('a 404 for a zoned address is not said', async () => {
+    const said = [];
+    const paths = [];
+    const client = new VPNDetection({
+        cache: false,
+        fetch: async (input) => {
+            paths.push(new URL(input.url).pathname);
+            return new Response(JSON.stringify({ error: 'not found' }), {
+                status: 404, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+    const core = createCore({ client: client, onError: (m) => said.push(m), onWarn: (m) => said.push(m) },
+        () => '2606:4700:4700::1111%a/b');
+    const out = await core.evaluate(req());
+    assert.equal(out.error.status, 404);
+    assert.match(paths[0], /%25a%2Fb$/, 'the zone reaches the URL');
+    assert.deepEqual(said.filter((m) => m.includes('a lookup raised')), []);
+});

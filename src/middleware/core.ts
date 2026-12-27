@@ -149,7 +149,8 @@ export interface MiddlewareOptions<Req> {
      * key past its quota (a 429) or an answer with `capReached` true (none is today), is a failed one: it
      * fails open with nothing attached but the error, `failClosed` refuses it, and this is told at most once
      * a minute per middleware, whatever the number of requests it fails. So is one the API refused the key
-     * of, `unauthorized` or `forbidden`, at most once a minute of its own.
+     * of, `unauthorized` or `forbidden`, and one answered with a 404, which a wrong `baseUrl` gets: those
+     * two share a minute of their own.
      */
     onError?: (message: string) => void;
 }
@@ -266,7 +267,7 @@ export function createCore<Req>(
                 const fate = options.failClosed === true ? 'refused' : 'let through';
                 // A failed lookup lets its request through, so each sort that leaves a site unchecked is said.
                 // No line holds a word of the answer or of the request. A `bad_request` is said nowhere,
-                // since a visitor can cause one.
+                // since a visitor can cause one, but for a 404.
                 switch (error.kind) {
                     case 'quota_exceeded':
                         spent(`quota_exceeded: the lookup of this visitor was treated as failed and the request ${fate}`
@@ -277,6 +278,15 @@ export function createCore<Req>(
                         refused(`a lookup raised ${error.kind}: the API refused this API key, so requests are not `
                             + `being checked. This one was ${fate}, with nothing attached. Set a key that works `
                             + '(logged at most once a minute).');
+                        break;
+                    case 'bad_request':
+                        // The API answers no address with a 404, so the base URL is wrong and nobody is checked.
+                        // A zone is sent with its address and is any text a visitor writes, so it says nothing.
+                        if (error.status === 404 && !ip.includes('%')) {
+                            refused('a lookup raised bad_request with status 404, which the API answers no '
+                                + `address with, so requests are not being checked. This one was ${fate}, with `
+                                + 'nothing attached. Check the base URL (logged at most once a minute).');
+                        }
                         break;
                     case 'network':
                     case 'server_error':
