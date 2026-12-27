@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.4.2 - 2026-12-27
+
+### Fixes
+
+- Expire cached answers on Cloudflare Workers ([`ec1e6f7`](https://github.com/vpndetection-io/sdk-nodejs/commit/ec1e6f73e3a3a26a522c9039e67547ce9d7fae99))
+- Middleware: say at error level when a base URL answers 404 ([`fda96d7`](https://github.com/vpndetection-io/sdk-nodejs/commit/fda96d7197fd49a1a82002f73769d6947e7df742))
+- Middleware: recognize 4 more crawlers ([`0f1ad29`](https://github.com/vpndetection-io/sdk-nodejs/commit/0f1ad2988381d1fab9979884e41f8b63053f48b9))
+- Refuse a null summary or sample format list in database.list ([`19bf89b`](https://github.com/vpndetection-io/sdk-nodejs/commit/19bf89b72835f73ef7abdd547f177d555a702994))
+- Refuse a base URL with a login where it cannot be sent ([`0806d2c`](https://github.com/vpndetection-io/sdk-nodejs/commit/0806d2c556b04c437626c36d5be3bd5655903cbd))
+
 ## 6.4.1 - 2026-12-26
 
 ### Fixes
