@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { test } from 'node:test';
+import { inspect } from 'node:util';
 
 import { VPNDetection, VPNDetectionError, isBogon } from '../dist/index.js';
 import { createCore } from '../dist/middleware/index.js';
@@ -888,6 +889,41 @@ test('a redirect with no Location, or an empty one, is a retried server_error', 
             return true;
         }));
         assert.equal(calls, 3, JSON.stringify(headers));
+    }
+});
+
+// Through 6.4.2 each of these came back as the link, naming no host a transfer could start at.
+test('a redirect to anything but a whole http or https URL is a retried server_error without the link', async (t) => {
+    const signed = 'X-Amz-Signature=5f1d';
+    for (const location of [
+        `/dl/x?${signed}`, `//s3.invalid/x?${signed}`, `x?${signed}`, `https:s3.invalid/x?${signed}`,
+        `ftp://s3.invalid/x?${signed}`, `http:///x?${signed}`, `http://[bad/x?${signed}`,
+        `http://s3.invalid:99999/x?${signed}`,
+    ]) {
+        let calls = 0;
+        const client = new VPNDetection({
+            apiKey: 'k', retries: 2,
+            fetch: async () => {
+                calls++;
+                return new Response(null, { status: 302, headers: { location: location } });
+            },
+        });
+        await withoutBackoff(t, () => assert.rejects(client.database.downloadUrl('bogon_ip_v1', 'mmdb'), (err) => {
+            assert.ok(err instanceof VPNDetectionError);
+            assert.deepEqual([err.kind, err.status, err.retryable], ['server_error', 302, true], location);
+            assert.equal(inspect(err, { depth: 10, showHidden: true }).includes(signed), false, location);
+            return true;
+        }));
+        assert.equal(calls, 3, location);
+    }
+});
+
+test('a whole download link is handed back as it came', async () => {
+    for (const location of ['https://s3.invalid/f?sig=1', 'HTTP://127.0.0.1:9000/f', 'https://[::1]:9000/f']) {
+        const client = new VPNDetection({
+            apiKey: 'k', fetch: async () => new Response(null, { status: 302, headers: { location: location } }),
+        });
+        assert.equal(await client.database.downloadUrl('bogon_ip_v1', 'mmdb'), location);
     }
 });
 

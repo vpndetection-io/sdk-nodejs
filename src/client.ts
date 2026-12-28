@@ -759,7 +759,8 @@ export class DatabaseApi {
      * The API answers `302` to object storage. The URL is returned rather than
      * the bytes so the caller decides how to transfer a file that routinely
      * runs to gigabytes; the link authorizes the START of a transfer, so one
-     * already running is not interrupted when it lapses.
+     * already running is not interrupted when it lapses. Anything but a whole
+     * `http` or `https` URL is a `server_error`.
      */
     async downloadUrl(
         id: string, format: DatabaseFormat, options: DownloadOptions = {},
@@ -781,8 +782,8 @@ export class DatabaseApi {
             }
             if (res.response.status === 302) {
                 const location = res.response.headers.get('location');
-                // Never the link: with none, or an empty one, there is nothing to fetch.
-                if (location !== null && location !== '') {
+                // Without a whole URL there is nothing to fetch. The message never quotes it.
+                if (location !== null && isWholeUrl(location)) {
                     return location;
                 }
             } else {
@@ -917,6 +918,11 @@ export class DatabaseApi {
  */
 function bearerOnly(apiKey: string): (auth: { scheme?: string }) => string | undefined {
     return (auth) => (auth.scheme === 'bearer' ? apiKey : undefined);
+}
+
+// A link a transfer can start from as it is: `/x`, `//host/x` and `x` are relative to a host the caller never saw.
+function isWholeUrl(link: string): boolean {
+    return /^https?:\/\/[^/\\?#]/i.test(link) && URL.canParse(link);
 }
 
 /**

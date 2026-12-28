@@ -396,8 +396,12 @@ test('a storage 5xx before the body is retried', async (t) => {
 // message was the error's.
 test('no error from a download holds the signed link', async () => {
     const signature = 'X-Amz-Signature=5f1d';
-    const links = [
+    // No whole URL, so refused before the transfer, as an answer of the API's.
+    const unwhole = [
         `/obj?${signature}`, `http://127.0.0.1:99999/obj?${signature}`, `http://[bad/obj?${signature}`,
+    ];
+    const links = [
+        ...unwhole,
         `http://user:pass@127.0.0.1/obj?${signature}`, `http://127.0.0.1:1/obj?${signature}`,
     ];
     for (const link of links) {
@@ -412,7 +416,10 @@ test('no error from a download holds the signed link', async () => {
             const rest = method === 'download' ? [join(tmp, 'never.csv.gz')] : [];
             const err = await client.database[method]('cdn_ip_v1', 'csvgz', ...rest).then(() => undefined, (e) => e);
             assert.ok(err instanceof VPNDetectionError, `${method} ${link}: ${err}`);
-            assert.deepEqual([err.kind, err.message], ['network', 'object storage could not be reached'], link);
+            const told = unwhole.includes(link)
+                ? ['server_error', 'expected a redirect to object storage']
+                : ['network', 'object storage could not be reached'];
+            assert.deepEqual([err.kind, err.message], told, link);
             assert.equal(`${err.stack} ${JSON.stringify(err)} ${err.cause}`.includes(signature), false, link);
         }
     }
