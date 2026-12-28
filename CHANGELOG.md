@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.5.0 - 2026-12-28
+
+### Features
+
+- Answer how a residential or mobile proxy address matched ([`e904c9b`](https://github.com/vpndetection-io/sdk-nodejs/commit/e904c9bc89a18e47477e74cda0fb97c77497ad62))
+
+### Fixes
+
+- Keep over-long batch lines from failing the addresses sent with them ([`d6dc9f3`](https://github.com/vpndetection-io/sdk-nodejs/commit/d6dc9f39b696c26e76c5d27ce02c4f3c2c620a74))
+- Hand back no download link that is not a whole URL ([`662ff6e`](https://github.com/vpndetection-io/sdk-nodejs/commit/662ff6ef703a44b91b94974e8afd8316f647b9a3))
+- Send the API key alone where the base URL holds a login ([`c9fe797`](https://github.com/vpndetection-io/sdk-nodejs/commit/c9fe79793f0914353709488a334729e718113cdc))
+- Middleware: a log function whose promise rejects no longer ends the process ([`afc8ff4`](https://github.com/vpndetection-io/sdk-nodejs/commit/afc8ff4b06ff39cd61a42ca5d5193510f7f7a3b5))
+- Middleware: recognize five more crawlers ([`251343b`](https://github.com/vpndetection-io/sdk-nodejs/commit/251343bee886dff61039b0e30d33bb1fa9f0eb91))
+
 ## 6.4.2 - 2026-12-27
 
 ### Fixes
