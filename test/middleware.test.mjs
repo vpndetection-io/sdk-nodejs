@@ -8,7 +8,7 @@ import { mock, test } from 'node:test';
 
 import { VPNDetection, VPNDetectionError, isBogon } from '../dist/index.js';
 import {
-    bindSelectors, createCore, matchesCondition, missingMembers,
+    bindSelectors, createCore, matchesCondition, missingMembers, warnUnknownOptions,
 } from '../dist/middleware/index.js';
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
@@ -798,6 +798,35 @@ test('a warning function that throws does not fail the request it warns about', 
     assert.equal((await core.evaluate(req())).blocked, false);
     assert.equal((await core.evaluate(req({}, '10.0.0.1'))).blocked, false);
     assert.equal(printed.mock.callCount(), 2);
+});
+
+// Through 6.4.2 an `async` log function that rejected was an unhandled rejection, which ends a Node.js process.
+test('an async log function that rejects ends nothing, and its lines go to console.error', async (t) => {
+    const printed = t.mock.method(console, 'error', () => {});
+    const unhandled = [];
+    const listen = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', listen);
+    t.after(() => process.off('unhandledRejection', listen));
+    const broken = async () => {
+        throw new TypeError('the log store is down');
+    };
+
+    warnUnknownOptions({ blockConditon: true, onWarn: broken });
+    createCore({ onWarn: broken }, defaultIpSelector);
+    const q = data.middleware.quotaSpent;
+    for (const answer of [[503, {}, { rc: 'UNAVAILABLE' }], [401, {}, { error: 'bad key' }], [q.status, q.headers, q.body]]) {
+        const core = createCore({
+            client: clientAnswering(() => answer), onWarn: broken, onError: broken,
+        }, defaultIpSelector);
+        assert.equal((await core.evaluate(req())).blocked, false, String(answer[0]));
+    }
+    await new Promise((r) => setImmediate(r));
+
+    assert.deepEqual(unhandled, []);
+    // The unknown option, the missing key, and a line for each failed lookup.
+    assert.equal(printed.mock.callCount(), 5);
+    assert.match(printed.mock.calls[0].arguments[0], /unknown option "blockConditon"/);
+    assert.equal(printed.mock.calls[0].arguments[1].message, 'the log store is down');
 });
 
 test('a lookup past the deadline is told as a warning', async () => {
