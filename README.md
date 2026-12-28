@@ -132,7 +132,7 @@ console.log(real.userAgent?.verdict, forged.userAgent?.verdict); // verified spo
 | An answer is remembered | for an hour, 10,000 addresses at most | `cache: { max: 50_000, ttlMs: 600_000 }`, or `cache: false` |
 | A failure worth retrying is retried | twice, after the wait the API asked for, if it did | `retries` |
 | One attempt may take | 30 seconds, or as long as it needs for a database file | `timeoutMs` |
-| A list is sent | 1,000 addresses to a request, eight requests at a time | `concurrency` |
+| A list is sent | 1,000 addresses and 3 MB to a request, eight requests at a time | `concurrency` |
 | Several lookups of one address at once | become one request | |
 | A private address, such as `10.0.0.1` | is answered here, with `isBogon: true` and no lookup used | |
 | Requests go out | through Node's own `fetch` | `fetch`: a function of yours, for a proxy or a test |
