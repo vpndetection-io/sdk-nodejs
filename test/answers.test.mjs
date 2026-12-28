@@ -221,6 +221,8 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'an ispproxy provider of 1': [look, { ...lookup, ispproxy: { provider: 1 } }],
         'an ispproxy confidence of 1': [look, { ...lookup, ispproxy: { confidence: 1 } }],
         'resproxy hits of 1.5': [look, { ...lookup, resproxy: { hits: 1.5 } }],
+        'a resproxy match of 1': [look, { ...lookup, resproxy: { match: 1 } }],
+        'a mobproxy match of null': [look, { ...lookup, mobproxy: { match: null } }],
         'pubproxy num_ports of "2"': [look, { ...lookup, pubproxy: { num_ports: '2' } }],
         'pubproxy entry of "yes"': [look, { ...lookup, pubproxy: { entry: 'yes' } }],
         'pubproxy protocols of [1]': [look, { ...lookup, pubproxy: { protocols: [1] } }],
@@ -673,11 +675,8 @@ test('each type table covers every member of its generated type', async () => {
         BotDetail: shapes.BOT_DETAIL_TYPES, Company: shapes.COMPANY_TYPES, AbuseContact: shapes.ABUSE_CONTACT_TYPES,
         UserAgentVerdict: shapes.USER_AGENT_TYPES,
     };
-    // The spec still declares `vpn.method` for a client typed against it, deprecated and never returned; this SDK
-    // dropped it from its types and its checks at 6.0.0.
-    const dropped = { VpnDetail: ['method'] };
     for (const [name, table] of Object.entries(tables)) {
-        assert.deepEqual(Object.keys(table).sort(), members(name).filter((m) => !(dropped[name] ?? []).includes(m)), name);
+        assert.deepEqual(Object.keys(table).sort(), members(name), name);
     }
 });
 

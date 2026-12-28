@@ -68,6 +68,8 @@ function flag(result: Result, name: 'isHosting' | 'isResproxy' | 'isDcproxy'): b
 
 Names are spelled two ways as well. The flags are camelCase, and inside an object you get the API's own spelling: `result.vpn?.provider_name`, `result.location?.country_name`. Plain JavaScript won't complain about `providerName`: it reads as `undefined`, like everything else that isn't there. To keep an answer with the account, store `result.raw`, which has the API's names all through.
 
+A residential or mobile proxy also says what matched. `result.resproxy?.match` is `'address'` when the visitor's own address was in the network, and `'block'` when another address in the same IPv6 home or phone was, which is thinner evidence: ask for more before you refuse on it. `result.mobproxy?.match` reads the same way.
+
 Which plan has which field is on [plans and fields](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs#a-missing-field-is-not-false).
 
 ## Errors, by kind

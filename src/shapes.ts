@@ -66,8 +66,9 @@ export const VPN_DETAIL_TYPES: Record<string, Kind> = {
 export const CLASS_DETAIL_TYPES: Record<string, Kind> = {
     provider: 'string', provider_name: 'string', confidence: 'string', last_seen: 'date',
 };
+// `match` is a closed list in the spec, read as a string so a value added later comes back as served.
 export const PROXY_DETAIL_TYPES: Record<string, Kind> = {
-    provider: 'string', provider_name: 'string', first_seen: 'date', last_seen: 'date', hits: 'integer',
+    match: 'string', provider: 'string', provider_name: 'string', first_seen: 'date', last_seen: 'date', hits: 'integer',
     hits_days_pct: 'integer', providers_num: 'integer',
 };
 // `confidence` is read as any string, so a level the API adds comes back as served.

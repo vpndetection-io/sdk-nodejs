@@ -158,7 +158,7 @@ test('a bogon is answered locally in the full max shape', async () => {
 // case rather than passing it unread, so a member the corpus adds is asserted
 // here before it can pass vacuously.
 const DETAIL_KEYS = [
-    'vpn', 'hosting', 'dcproxy', 'ispproxy', 'pubproxy', 'carrier', 'satellite', 'ssh', 'smtp', 'web', 'dns_resolver',
+    'vpn', 'hosting', 'resproxy', 'dcproxy', 'mobproxy', 'ispproxy', 'pubproxy', 'carrier', 'satellite', 'ssh', 'smtp', 'web', 'dns_resolver',
     'bittorrent', 'bot', 'location', 'asn', 'company', 'abuse', 'hostname',
 ];
 const EXPECT_KEYS = ['ip', 'isBogon', 'present', 'absent', 'emptyPresent', 'raises', 'heldAbsent', ...DETAIL_KEYS];
@@ -518,6 +518,8 @@ test('an unpublished format is rejected without touching the network', async () 
 // its wire name for the corpus's paths, which are wire names throughout: the
 // entitlement and database answers are the wire objects.
 const VOCABULARY_CALLS = {
+    // A lookup's path is the address it names, the case's `target`.
+    lookup: [null, (c, target) => c.lookup(target)],
     myEntitlement: ['/api/v1/entitlement', (c) => c.myEntitlement()],
     listDatabases: ['/api/v1/database/list', async (c) => ({ databases: await c.database.list() })],
     listDownloads: ['/api/v1/database/downloads', async (c) => ({ downloads: await c.database.downloads() })],
@@ -533,11 +535,11 @@ test('a closed vocabulary hands back a value it was not built with', async () =>
             retries: 0,
             fetch: async (input) => {
                 const url = typeof input === 'string' ? input : input.url;
-                assert.equal(new URL(url).pathname, path, c.name);
+                assert.equal(decodeURIComponent(new URL(url).pathname), path ?? `/${c.target}`, c.name);
                 return new Response(JSON.stringify(c.answer), { headers: { 'content-type': 'application/json' } });
             },
         });
-        const answer = await call(client);
+        const answer = await call(client, c.target);
         for (const [member, value] of Object.entries(c.expect)) {
             const got = member.split('.').reduce((v, step) => v[step], answer);
             assert.deepEqual(got, value, `${c.name}: ${member}`);

@@ -1,17 +1,14 @@
 import type {
     AbuseContact, Asn as WireAsn, BitTorrentDetail, BotDetail, CarrierDetail, ClassDetail, Company, Database,
     DatabaseFormat, DnsResolverDetail, IspproxyDetail, Location, LookupResponse as WireLookupResponse, ProxyDetail,
-    PubproxyDetail, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, VpnDetail as WireVpnDetail,
-    WebDetail,
+    PubproxyDetail, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, VpnDetail, WebDetail,
 } from './generated/types.gen.js';
 
 export type {
     AbuseContact, BitTorrentDetail, BotDetail, CarrierDetail, ClassDetail, Company, DnsResolverDetail, IspproxyDetail,
-    Location, ProxyDetail, PubproxyDetail, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail,
+    Location, ProxyDetail, PubproxyDetail, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, VpnDetail,
+    WebDetail,
 };
-
-/** The VPN attribution behind `isVpn`. The API no longer returns `method`, and this type no longer names it. */
-export type VpnDetail = Omit<WireVpnDetail, 'method'>;
 
 // Members every answer carries that an `Asn` written out by hand before 5.18.0
 // lacks. They stay optional in this type, so such code still compiles; the
@@ -29,7 +26,7 @@ export type Asn = Omit<WireAsn, 'country' | 'rpki_status'> & Partial<Pick<WireAs
  * A lookup's answer as it came off the wire. `asn.type` is a paid plan's, so a free key's answer lacks
  * it, and an answer that ever lacked `is_vpn` would read it `undefined`, never `false`.
  */
-export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'vpn'> & { asn?: Asn; vpn?: VpnDetail };
+export type LookupResponse = Omit<WireLookupResponse, 'asn'> & { asn?: Asn };
 
 // The runtime halves of the three closed vocabularies the API publishes, for a
 // caller that wants to validate or enumerate rather than switch. The generated
