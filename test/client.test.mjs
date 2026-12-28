@@ -464,6 +464,58 @@ test('the key is sent in the Authorization header and nowhere else', async () =>
     assert.equal(seen.xApiKey, null, 'one credential form, not three');
 });
 
+// Node.js's `Request` takes no URL with a login, so this one stands in for a runtime's that does, as Deno's,
+// which sends the login as Basic auth beside the request's own headers: through 6.4.2 every call sent both.
+test('a base URL with a login sends the API key alone, and the login only without one', async (t) => {
+    const NativeRequest = globalThis.Request;
+    t.after(() => {
+        globalThis.Request = NativeRequest;
+    });
+    globalThis.Request = class extends NativeRequest {
+        constructor(input, init) {
+            const login = typeof input === 'string' ? /^(https?:\/\/)([^/?#]*)@/.exec(input) : null;
+            super(login === null ? input : input.replace(login[0], login[1]), init);
+            if (login !== null) {
+                this.headers.append('authorization', `Basic ${btoa(login[2])}`);
+            }
+        }
+    };
+    const sent = [];
+    const fetch = async (input) => {
+        const path = new URL(input.url).pathname;
+        sent.push([path, input.headers.get('authorization')]);
+        if (path === '/api/v1/database/download') {
+            return new Response(null, { status: 302, headers: { location: 'https://s3.invalid/f' } });
+        }
+        if (path === '/batch') {
+            return Response.json({ results: {}, errors: {} });
+        }
+        if (path === '/oauth/revoke') {
+            return new Response(null);
+        }
+        return Response.json(path === '/api/v1/database/list' ? { databases: [] } : { ...data.lookup[0].body });
+    };
+    const paths = ['/8.8.8.8', '/batch', '/api/v1/database/list', '/api/v1/database/download'];
+    const basic = (login) => `Basic ${btoa(login)}`;
+
+    for (const [apiKey, login, keyed] of [
+        ['SECRET', 'user:pass', 'Bearer SECRET'],
+        ['SECRET', 's3cret', 'Bearer SECRET'],
+        [undefined, 'user:pass', basic('user:pass')],
+    ]) {
+        const client = new VPNDetection({ apiKey: apiKey, baseUrl: `https://${login}@api.example.test`, fetch: fetch });
+        sent.length = 0;
+        await client.lookup('8.8.8.8');
+        await client.lookupBatch(['9.9.9.9', '1.1.1.1']);
+        await client.database.list();
+        await client.database.downloadUrl('bogon_ip_v1', 'mmdb');
+        assert.deepEqual(sent, paths.map((path) => [path, keyed]), `${apiKey} ${login}`);
+        sent.length = 0;
+        await client.oauth.revoke('c', 't');
+        assert.deepEqual(sent, [['/oauth/revoke', basic(login)]], `${apiKey} ${login}`);
+    }
+});
+
 // The API bounds the history at 200 and defaults to 50. An option that is
 // accepted and silently dropped passes any test that only reads the result, so
 // this asserts the query string that actually left.

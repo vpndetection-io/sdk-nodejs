@@ -26,7 +26,7 @@ import {
 } from './shapes.js';
 import {
     asError, checkBaseUrl, checkConcurrency, checkRetries, checkTimeout, deadline, portableClient, readable, unwrap,
-    withRetry,
+    withoutLogin, withRetry,
 } from './transport.js';
 import { DATABASE_FORMATS, toResult, type Result } from './types.js';
 
@@ -109,6 +109,7 @@ export interface Options {
     /**
      * Default `https://api.vpndetection.io`. A user and password in it are refused where `fetch` cannot
      * send them, as on Node.js and in a browser, and are left out of `oauth.authorizationUrl` elsewhere.
+     * With an `apiKey`, a request that carries the key sends it alone, not the login.
      */
     baseUrl?: string;
     /** Pass `false` to disable caching. */
@@ -197,10 +198,13 @@ export class VPNDetection {
         // the same implementation a test substituted.
         const fetchImpl = named(options.fetch ?? globalThis.fetch.bind(globalThis));
         const apiKey = checkApiKey(options.apiKey);
+        // Every path appended starts with a slash, and a second one is another
+        // path, which the API answers with a redirect.
+        const baseUrl = checkBaseUrl((options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, ''));
+        // A runtime that takes a login in a URL sends it as Basic auth, beside the key's own header.
+        const keyedUrl = apiKey === undefined ? baseUrl : withoutLogin(baseUrl);
         this.client = portableClient(createConfig({
-            // Every path appended starts with a slash, and a second one is another
-            // path, which the API answers with a redirect.
-            baseUrl: checkBaseUrl((options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '')),
+            baseUrl: keyedUrl,
             ...(apiKey === undefined ? {} : { auth: bearerOnly(apiKey) }),
             fetch: fetchImpl,
         }));
@@ -227,7 +231,11 @@ export class VPNDetection {
         this.retries = checkRetries(options.retries) ?? 2;
         this.timeoutMs = checkTimeout(options.timeoutMs) ?? DEFAULT_TIMEOUT_MS;
         this.database = new DatabaseApi(this.client, this.retries, this.timeoutMs, fetchImpl);
-        this.oauth = new OauthApi(this.client, this.retries, this.timeoutMs);
+        // The OAuth calls send no key, so a login in the base URL still goes with them.
+        this.oauth = new OauthApi(
+            keyedUrl === baseUrl ? this.client : portableClient(createConfig({ baseUrl: baseUrl, fetch: fetchImpl })),
+            this.retries, this.timeoutMs,
+        );
     }
 
     /**
