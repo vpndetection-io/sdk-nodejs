@@ -2,6 +2,19 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.2.2 are described by their release commits.
 
+## 6.5.1 - 2026-12-29
+
+### Features
+
+- Middleware: export the reading of an address written with its port ([`16a1d3d`](https://github.com/vpndetection-io/sdk-nodejs/commit/16a1d3d804852ae3ab3218bd2e91bd63a0c9513b))
+
+### Fixes
+
+- Middleware: look up a visitor's address written with its port ([`4234925`](https://github.com/vpndetection-io/sdk-nodejs/commit/4234925e0a7f8774320ddd9587949fcca9145d6a))
+- Middleware: obey an async skip ([`7281bb1`](https://github.com/vpndetection-io/sdk-nodejs/commit/7281bb19ac7292e27903fc6cb11576f7524fccd6))
+- Refuse a base URL with an @ past its host ([`b057c26`](https://github.com/vpndetection-io/sdk-nodejs/commit/b057c26df284d1b0d3115d1e47685438ddd273b6))
+- Middleware: recognize three more crawlers ([`60cc44a`](https://github.com/vpndetection-io/sdk-nodejs/commit/60cc44a96e11fa4af027d3b963885d04315fff62))
+
 ## 6.5.0 - 2026-12-28
 
 ### Features
