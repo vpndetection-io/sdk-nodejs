@@ -400,23 +400,24 @@ function spelling(name: string): string {
 const MAX_PORTED_LENGTH = 128;
 
 // `192.0.2.1:443`, `[2001:db8::1]:443` or `[2001:db8::1]`. A bare IPv6 address has colons of its own.
-const PORTED = /^(?:(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}|\[([^\]]+)\](?::\d{1,5})?)$/;
+const PORTED = /^(?:(\d{1,3}(?:\.\d{1,3}){3}):\d+|\[([^\]]+)\](?::\d+)?)$/;
 
 /**
- * What a selector answered, less the port some proxies write after an address, and the brackets around an
- * IPv6 one. With its port it was no address, so it was never looked up. Any other text is as given.
+ * An address as a proxy wrote it, less the port some add after it, and the brackets around it. With its
+ * port it was no address, so it was never looked up. Any other text is as given. The core reads every
+ * selector's answer through this; it is here for an adapter that reads a header before that.
  */
-function withoutPort(text: string): string {
+export function withoutPort(text: string): string {
     const found = text.length <= MAX_PORTED_LENGTH ? PORTED.exec(text) : null;
     if (found === null) {
         return text;
     }
-    const [, v4, v6] = found;
+    const [, v4, bracketed] = found;
     if (v4 !== undefined) {
         return v4;
     }
     // An IPv4-mapped one is handed on as the IPv4 address it carries, as it is looked up.
-    return v6!.includes(':') && isWritten(unzoned(v6!)) ? unmapped(v6!) : text;
+    return isWritten(unzoned(bracketed!)) ? unmapped(bracketed!) : text;
 }
 
 interface CrawlerClaim {

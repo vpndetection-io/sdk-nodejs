@@ -8,7 +8,7 @@ import { mock, test } from 'node:test';
 
 import { VPNDetection, VPNDetectionError, isBogon } from '../dist/index.js';
 import {
-    bindSelectors, createCore, matchesCondition, missingMembers, warnUnknownOptions,
+    bindSelectors, createCore, matchesCondition, missingMembers, warnUnknownOptions, withoutPort,
 } from '../dist/middleware/index.js';
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
@@ -973,6 +973,17 @@ test('an address written with its port is looked up without it, whatever answere
     for (const c of cases.filter((one) => one.address !== one.asked)) {
         const fetch = async () => assert.fail('sent');
         await assert.rejects(new VPNDetection({ fetch: fetch }).lookup(c.address), { kind: 'bad_request' }, c.name);
+    }
+});
+
+// The shapes an adapter's own header reading took before the core read them, all still read.
+test('withoutPort reads an address out of brackets and off a port, and leaves any other text', () => {
+    for (const [text, read] of [
+        ['45.83.91.1:999999', '45.83.91.1'], ['[45.83.91.1]', '45.83.91.1'], ['[45.83.91.1]:443', '45.83.91.1'],
+        ['[fe80::1%eth0]:443', 'fe80::1%eth0'], ['[example.com]:443', '[example.com]:443'],
+        ['example.com:443', 'example.com:443'], ['[2001:db8::1', '[2001:db8::1'], ['45.83.91.1:', '45.83.91.1:'],
+    ]) {
+        assert.equal(withoutPort(text), read, text);
     }
 });
 
