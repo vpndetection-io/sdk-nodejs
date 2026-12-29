@@ -1053,7 +1053,7 @@ test('a base URL with an @ past its host is refused when the client is built, an
             assert.throws(build, (err) => {
                 assert.ok(err instanceof VPNDetectionError, `${baseUrl}: ${err}`);
                 assert.equal(err.kind, 'bad_request', baseUrl);
-                assert.match(err.message, /write it as %40$/, baseUrl);
+                assert.match(err.message, /%2F, %3F and %23; elsewhere, write the @ as %40$/, baseUrl);
                 assert.doesNotMatch(err.message, /alice|123|456|vpndetection\.io|127\.0|edge|v1/, baseUrl);
                 return true;
             }, `${baseUrl}: ${why}`);

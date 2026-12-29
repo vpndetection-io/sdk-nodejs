@@ -67,8 +67,8 @@ export function checkBaseUrl(baseUrl: string): string {
         }
         const authority = AUTHORITY.exec(text);
         if (authority !== null && text.includes('@', authority[0].length)) {
-            throw new VPNDetectionError('bad_request', 'baseUrl must not hold an @ past its host, where a password '
-                + 'with a raw /, ? or # leaves one: write it as %40');
+            throw new VPNDetectionError('bad_request', 'baseUrl must not hold an @ past its host. In a user name '
+                + 'or password, write /, ? and # as %2F, %3F and %23; elsewhere, write the @ as %40');
         }
     }
     return baseUrl;
