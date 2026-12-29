@@ -597,7 +597,8 @@ test('a client address of thousands of characters is judged at once', async () =
         { client: new VPNDetection({ cache: false, fetch: fetch }), onWarn: () => {} }, headerIpSelector('x-real-ip'),
     );
     const started = Date.now();
-    for (const ip of [`:${'1'.repeat(30_000)}`, `fe80::1%${'1'.repeat(30_000)}`]) {
+    const ported = [`45.83.91.1:${'1'.repeat(30_000)}`, `[${':'.repeat(30_000)}`, `[2001:db8::1${']'.repeat(30_000)}`];
+    for (const ip of [`:${'1'.repeat(30_000)}`, `fe80::1%${'1'.repeat(30_000)}`, ...ported]) {
         await core.evaluate(req({ 'x-real-ip': ip }));
     }
     assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
@@ -937,4 +938,55 @@ test('a 404 for a zoned address is not said', async () => {
     assert.equal(out.error.status, 404);
     assert.match(paths[0], /%25a%2Fb$/, 'the zone reaches the URL');
     assert.deepEqual(said.filter((m) => m.includes('a lookup raised')), []);
+});
+
+// Some proxies write a visitor's address with its port. As written it was no address, so its lookup failed as a
+// `bad_request` nothing logs, and a visitor the condition should have refused passed.
+test('an address written with its port is looked up without it, whatever answered it', async () => {
+    const { cases, expect, why } = data.middleware.forwardedPort;
+    const condition = toIdiom(data.middleware.forwardedPort.condition);
+    const selected = {
+        header: [headerIpSelector('x-real-ip'), (a) => req({ 'x-real-ip': a })],
+        framework: [defaultIpSelector, (a) => req({}, a)],
+        xff: [xffIpSelector(), (a) => req({ 'x-forwarded-for': `${a}, 9.9.9.9` })],
+        own: [(r) => r.headers['x-own'], (a) => req({ 'x-own': a })],
+    };
+    for (const c of cases) {
+        for (const [from, [ipSelector, request]] of Object.entries(selected)) {
+            const paths = [];
+            const client = new VPNDetection({
+                cache: false,
+                fetch: async (input) => {
+                    paths.push(decodeURIComponent(new URL(input.url).pathname.slice(1)));
+                    return new Response(JSON.stringify({ ...FREE, ip: c.asked, is_vpn: true }), {
+                        status: 200, headers: { 'content-type': 'application/json' },
+                    });
+                },
+            });
+            const core = createCore({ client: client, blockCondition: condition, ipSelector: ipSelector }, ipSelector);
+            const out = await core.evaluate(request(c.address));
+            assert.deepEqual([out.ip, out.blocked, paths.length, paths[0]], [c.asked, expect.blocked, expect.requests, c.asked],
+                `${c.name} from ${from}: ${why}`);
+        }
+    }
+    // Only the middleware reads a port off: the client's own lookup refuses the address as it stands.
+    for (const c of cases.filter((one) => one.address !== one.asked)) {
+        const fetch = async () => assert.fail('sent');
+        await assert.rejects(new VPNDetection({ fetch: fetch }).lookup(c.address), { kind: 'bad_request' }, c.name);
+    }
+});
+
+test('a private address written with its port is answered as the private address it is', async () => {
+    const local = data.middleware.forwardedPort.private;
+    const warnings = [];
+    let sent = 0;
+    const client = new VPNDetection({ fetch: async () => (sent++, new Response('{}', { status: 500 })) });
+    const core = createCore(
+        { client: client, blockCondition: { isVpn: true }, onWarn: (m) => warnings.push(m) },
+        headerIpSelector('x-real-ip'),
+    );
+    const out = await core.evaluate(req({ 'x-real-ip': local.address }));
+    assert.deepEqual([out.ip, out.result?.isBogon, out.blocked], [local.names, true, false]);
+    assert.deepEqual([sent, warnings.length], [local.requests, local.warnings]);
+    assert.ok(warnings[0].includes(`as ${local.names},`), warnings[0]);
 });

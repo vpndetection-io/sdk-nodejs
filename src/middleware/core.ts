@@ -1,6 +1,6 @@
 import { LRUCache } from 'lru-cache';
 
-import { isBogon, isWritten, publicAddress, unzoned } from '../bogon.js';
+import { isBogon, isWritten, publicAddress, unmapped, unzoned } from '../bogon.js';
 import { VPNDetection, type CacheOptions } from '../client.js';
 import { VPNDetectionError } from '../errors.js';
 import { checkRetries, checkTimeout } from '../transport.js';
@@ -55,7 +55,10 @@ export type UserAgentSelector<Req> = (request: Req) => string | undefined;
 
 /** What a lookup attached to the request, whether or not it succeeded. */
 export interface Lookup {
-    /** The address that was classified, as the selector resolved it. */
+    /**
+     * The address that was classified, as the selector resolved it, less a port written after it
+     * (`192.0.2.1:443`, `[2001:db8::1]:443`) and the brackets around an IPv6 address.
+     */
     ip?: string;
     /** The answer. Absent when the lookup failed. */
     result?: Result;
@@ -235,8 +238,8 @@ export function createCore<Req>(
             if (options.skip?.(request) === true) {
                 return undefined;
             }
-            const ip = selector(request)?.trim();
-            if (ip === undefined || ip === '') {
+            const answered = selector(request)?.trim();
+            if (answered === undefined || answered === '') {
                 warn('could not resolve a client address from this request; '
                     + 'pass an ipSelector that knows where yours comes from');
                 return {
@@ -244,6 +247,7 @@ export function createCore<Req>(
                     blocked: options.failClosed === true,
                 };
             }
+            const ip = withoutPort(answered);
             if (isBogon(ip)) {
                 // Expected in local development. Anywhere else it means a proxy
                 // sits in front and its own address is what reached us. Once for the
@@ -382,6 +386,30 @@ function optionHint(key: string, names: readonly string[]): string {
 
 function spelling(name: string): string {
     return name.replace(/[_-]/g, '').toLowerCase();
+}
+
+// Longer than an IPv6 address with a zone, its brackets and a port. Longer text is not searched for a port,
+// since a visitor can fill a header with megabytes.
+const MAX_PORTED_LENGTH = 128;
+
+// `192.0.2.1:443`, `[2001:db8::1]:443` or `[2001:db8::1]`. A bare IPv6 address has colons of its own.
+const PORTED = /^(?:(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}|\[([^\]]+)\](?::\d{1,5})?)$/;
+
+/**
+ * What a selector answered, less the port some proxies write after an address, and the brackets around an
+ * IPv6 one. With its port it was no address, so it was never looked up. Any other text is as given.
+ */
+function withoutPort(text: string): string {
+    const found = text.length <= MAX_PORTED_LENGTH ? PORTED.exec(text) : null;
+    if (found === null) {
+        return text;
+    }
+    const [, v4, v6] = found;
+    if (v4 !== undefined) {
+        return v4;
+    }
+    // An IPv4-mapped one is handed on as the IPv4 address it carries, as it is looked up.
+    return v6!.includes(':') && isWritten(unzoned(v6!)) ? unmapped(v6!) : text;
 }
 
 interface CrawlerClaim {
