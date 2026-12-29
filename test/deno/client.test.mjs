@@ -43,6 +43,13 @@ Deno.test('the middleware looks a visitor up', () => withOrigin(async (client) =
     assert.deepEqual([lookup.error?.message, lookup.blocked], [undefined, true]);
 }));
 
+Deno.test('a base URL with an @ past its host is refused, and a login before it is kept', () => {
+    for (const baseUrl of ['https://alice:123/456@api.vpndetection.io', 'https://user:pass@127.0.0.1/v1/@edge']) {
+        assert.throws(() => new VPNDetection({ apiKey: 'k', baseUrl: baseUrl }), { kind: 'bad_request' }, baseUrl);
+    }
+    new VPNDetection({ apiKey: 'k', baseUrl: 'https://user:pass@127.0.0.1/v1' });
+});
+
 async function withOrigin(run) {
     const seen = [];
     let base = '';

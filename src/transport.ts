@@ -38,9 +38,12 @@ export function unwrap<T>(res: Res): T {
 // slash there, and drops tabs, newlines and leading blanks wherever they are.
 const LOGIN = /^([a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})[^/\\?#]*@/i;
 
-// Any `@` in a URL naming a host. A password holding an unescaped `/`, `?` or `#` ends the host early, so
-// LOGIN misses its `@`, and the URL parser refuses the whole.
-const AT = /^([a-z][a-z0-9+.-]*:|[/\\]{2}).*@/i;
+// Any `@` in a URL naming a host, past a line or paragraph separator too. A password holding an unescaped `/`,
+// `?` or `#` ends the host early, so LOGIN misses its `@`, and the URL parser refuses the whole, or takes it.
+const AT = /^([a-z][a-z0-9+.-]*:|[/\\]{2}).*@/is;
+
+// A URL naming a host, up to where the host and any login before it end. The URL parser reads `\` as `/`.
+const AUTHORITY = /^(?:[a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})[^/\\?#]*/i;
 
 function parsedText(url: string): string {
     return url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
@@ -49,16 +52,23 @@ function parsedText(url: string): string {
 /**
  * The base URL as given, or refused where it holds a login this runtime cannot send: the `Request` of
  * Node.js and of a browser takes no URL with one, so every call would fail. Deno's sends it as basic auth,
- * and there it stays. The message never repeats it.
+ * and there it stays. An `@` past the host is refused everywhere: `https://alice:123/456@host` names the host
+ * `alice`, and the key would go there. No message repeats any of the URL.
  */
 export function checkBaseUrl(baseUrl: string): string {
-    if (AT.test(parsedText(baseUrl))) {
+    const text = parsedText(baseUrl);
+    if (AT.test(text)) {
         try {
             new Request(baseUrl);
         } catch {
             throw new VPNDetectionError(
                 'bad_request', 'baseUrl must not hold a user or password, which fetch cannot send',
             );
+        }
+        const authority = AUTHORITY.exec(text);
+        if (authority !== null && text.includes('@', authority[0].length)) {
+            throw new VPNDetectionError('bad_request', 'baseUrl must not hold an @ past its host, where a password '
+                + 'with a raw /, ? or # leaves one: write it as %40');
         }
     }
     return baseUrl;

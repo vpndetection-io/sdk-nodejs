@@ -1025,8 +1025,42 @@ test('a base URL with a login is refused where it cannot be sent, and never reac
             }, baseUrl);
         }
     }
-    // An `@` anywhere else is no login, nor is an empty one, and none of these changes.
-    for (const baseUrl of ['http://127.0.0.1:1/a@b', 'http://127.0.0.1:1/?q=a@b', 'http://@127.0.0.1:1', '/relative@b']) {
+    // An empty login names nobody, and a relative URL has no host to be cut short.
+    for (const baseUrl of ['http://@127.0.0.1:1', '/relative@b']) {
+        const url = new VPNDetection({ baseUrl: baseUrl }).oauth.authorizationUrl('c', 'http://127.0.0.1/cb', 'x');
+        assert.ok(url.startsWith(`${baseUrl}/oauth/authorize?`), `${baseUrl}: ${url}`);
+    }
+});
+
+// A password with a raw `/`, `?` or `#` names another host, `alice` here, so the key went there.
+test('a base URL with an @ past its host is refused when the client is built, and nothing is sent', () => {
+    const { refused, accepted, why } = data.baseUrlLogin;
+    const more = [
+        'https://alice:123\\456@api.vpndetection.io', 'https://alice.b:12/34@api.vpndetection.io',
+        'https://alice:12/34\u2028@api.vpndetection.io', 'http:alice:123/456@127.0.0.1:1',
+        'https://api.vpndetection.io/v1/@edge', 'https://api.vpndetection.io?to=a@b', 'http://127.0.0.1:1/#a@b',
+    ];
+    let sent = 0;
+    const fetch = async () => {
+        sent++;
+        throw new Error('sent');
+    };
+    for (const baseUrl of [...refused, ...more]) {
+        for (const build of [
+            () => new VPNDetection({ apiKey: 'k', baseUrl: baseUrl, fetch: fetch }),
+            () => createCore({ apiKey: 'k', baseUrl: baseUrl }, () => '8.8.8.8'),
+        ]) {
+            assert.throws(build, (err) => {
+                assert.ok(err instanceof VPNDetectionError, `${baseUrl}: ${err}`);
+                assert.equal(err.kind, 'bad_request', baseUrl);
+                assert.match(err.message, /write it as %40$/, baseUrl);
+                assert.doesNotMatch(err.message, /alice|123|456|vpndetection\.io|127\.0|edge|v1/, baseUrl);
+                return true;
+            }, `${baseUrl}: ${why}`);
+        }
+    }
+    assert.equal(sent, 0);
+    for (const baseUrl of accepted) {
         const url = new VPNDetection({ baseUrl: baseUrl }).oauth.authorizationUrl('c', 'http://127.0.0.1/cb', 'x');
         assert.ok(url.startsWith(`${baseUrl}/oauth/authorize?`), `${baseUrl}: ${url}`);
     }
