@@ -990,3 +990,24 @@ test('a private address written with its port is answered as the private address
     assert.deepEqual([sent, warnings.length], [local.requests, local.warnings]);
     assert.ok(warnings[0].includes(`as ${local.names},`), warnings[0]);
 });
+
+test('an async skip is awaited and obeyed, and one that rejects fails the call', async () => {
+    let sent = 0;
+    const client = new VPNDetection({
+        cache: false,
+        fetch: async () => {
+            sent++;
+            return new Response(JSON.stringify({ ...FREE, ip: PUBLIC_IP, is_vpn: true }), {
+                status: 200, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+    const build = (skip) => createCore({ client: client, skip: skip, blockCondition: { isVpn: true } }, defaultIpSelector);
+    assert.equal(await build(async () => true).evaluate(req()), undefined);
+    assert.equal(sent, 0);
+    assert.equal((await build(async () => false).evaluate(req())).blocked, true);
+    const down = build(async () => {
+        throw new Error('no session store');
+    });
+    await assert.rejects(down.evaluate(req()), /no session store/);
+});
