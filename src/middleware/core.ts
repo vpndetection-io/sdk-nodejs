@@ -235,10 +235,14 @@ export function createCore<Req>(
 
     return {
         evaluate: async (request: Req): Promise<Lookup | undefined> => {
-            // Awaited, since an `async` one answers a promise, which is never `true` and whose rejection
-            // nobody would handle. The type says boolean; plain JavaScript can answer anything.
-            const claimed: unknown = options.skip?.(request);
-            if (await claimed === true) {
+            // An `async` one answers a promise, which is never `true` and whose rejection nobody would handle,
+            // so a promise is waited for; the type says boolean, but plain JavaScript can answer anything.
+            // Nothing else is, so the request is still read in the caller's own turn, as some servers require.
+            let claimed: unknown = options.skip?.(request);
+            if (typeof (claimed as PromiseLike<unknown> | null | undefined)?.then === 'function') {
+                claimed = await claimed;
+            }
+            if (claimed === true) {
                 return undefined;
             }
             const answered = selector(request)?.trim();

@@ -991,6 +991,19 @@ test('a private address written with its port is answered as the private address
     assert.ok(warnings[0].includes(`as ${local.names},`), warnings[0]);
 });
 
+test('unless skip answers a promise, the request is read in the caller\'s own turn', async () => {
+    for (const skip of [undefined, () => false]) {
+        let read = false;
+        const core = createCore({ client: clientServing(FREE), skip: skip }, () => {
+            read = true;
+            return PUBLIC_IP;
+        });
+        const pending = core.evaluate(req());
+        assert.equal(read, true, String(skip));
+        await pending;
+    }
+});
+
 test('an async skip is awaited and obeyed, and one that rejects fails the call', async () => {
     let sent = 0;
     const client = new VPNDetection({
